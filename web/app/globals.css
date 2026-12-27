@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* Each colour here becomes a Tailwind class. Example: --color-sun gives bg-sun and text-sun. */
+@theme {
+  --color-ground: #ffffff;
+  --color-ink: #11130f;
+  --color-sun: #ffc629;
+  --color-get: #00693e;
+  --color-owe: #b3261e;
+  --color-line: #c9cbc4;
+}
+
+/* The fonts come from layout.js. They give us font-display and font-body. */
+/* Inter has no taka sign, so font-body borrows it from Anek Bangla. */
+@theme inline {
+  --font-display: var(--font-anek);
+  --font-body: var(--font-inter), var(--font-anek);
+}
