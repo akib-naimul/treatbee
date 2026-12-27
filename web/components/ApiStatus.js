@@ -8,14 +8,42 @@ const messages = {
   error: "API is not working",
 };
 
+// The API sleeps on Render's free plan and needs about a minute to wake up.
+const RETRY_DELAY = 5000; // wait 5 seconds between tries
+const GIVE_UP_AFTER = 90000; // stop trying after 90 seconds
+
 export default function ApiStatus() {
   const [status, setStatus] = useState("loading");
 
-  // Ask the API once, when the page opens.
+  // Ask the API when the page opens. If it fails, keep trying for a while.
   useEffect(() => {
-    fetch("/api/health")
-      .then((res) => setStatus(res.ok ? "ok" : "error"))
-      .catch(() => setStatus("error"));
+    const startTime = Date.now();
+    let timer;
+    let removed = false; // becomes true when this component leaves the page
+
+    function checkApi() {
+      fetch("/api/health")
+        .then((res) => {
+          if (removed) return;
+          if (res.ok) setStatus("ok"); // it works, so we do not try again
+          else handleFail();
+        })
+        .catch(handleFail);
+    }
+
+    function handleFail() {
+      if (removed) return;
+      if (Date.now() - startTime >= GIVE_UP_AFTER) setStatus("error");
+      else timer = setTimeout(checkApi, RETRY_DELAY);
+    }
+
+    checkApi();
+
+    // Clean up: stop the waiting timer and ignore any late answer.
+    return () => {
+      removed = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   return (
