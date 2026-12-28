@@ -20,10 +20,14 @@ export default function PrivacyPage() {
       <Section title="What we keep">
         <p>Your name and your email.</p>
         <p>If you use Google, also the link to your photo and your Google account id.</p>
+        <p>
+          The names of your groups, the names you type for other people, and a history of changes
+          in each group. Only people in a group can see it.
+        </p>
       </Section>
 
       <Section title="Why we keep it">
-        <p>To sign you in.</p>
+        <p>To sign you in, and to show each group to the people in it.</p>
       </Section>
 
       <Section title="Cookies">
@@ -61,6 +65,10 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="See or delete your data">
+        <p>
+          You can ask to see or delete your data. If someone added your name to a group and you want
+          it removed, tell us too.
+        </p>
         <p>Send an email to:</p>
         <a href="mailto:akibnaimul2000@gmail.com" className="text-link wrap-anywhere">
           akibnaimul2000@gmail.com

@@ -1,7 +1,8 @@
 const UNREACHABLE = "We could not reach Treatbee. Please try again.";
 
-function makeError(code, message) {
-  return Object.assign(new Error(message), { code });
+// status is the server's number, like 404. It is 0 if we could not reach the server.
+function makeError(code, message, status) {
+  return Object.assign(new Error(message), { code, status });
 }
 
 // Call our API and read the JSON answer.
@@ -20,11 +21,12 @@ export async function api(path, { method = "GET", body } = {}) {
     data = await res.json();
   } catch {
     // No connection, or the answer is not JSON (like an error page from the host).
-    throw makeError("UNREACHABLE", UNREACHABLE);
+    throw makeError("UNREACHABLE", UNREACHABLE, 0);
   }
 
   if (!res.ok) {
-    throw makeError(data?.error?.code || "UNREACHABLE", data?.error?.message || UNREACHABLE);
+    const { code = "UNREACHABLE", message = UNREACHABLE } = data?.error || {};
+    throw makeError(code, message, res.status);
   }
   return data;
 }
