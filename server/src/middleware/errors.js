@@ -8,9 +8,10 @@ function handleError(error, req, res, next) {
   // Part of the answer was already sent, so let Express close the connection.
   if (res.headersSent) return next(error);
 
-  // express.json() gives this type when it cannot read the JSON.
-  if (error.type === "entity.parse.failed") {
-    return res.status(400).json({
+  // Express gives a 4xx status when the request is wrong, like broken JSON (400)
+  // or a body that is too big (413). Keep that status.
+  if (error.status >= 400 && error.status < 500) {
+    return res.status(error.status).json({
       error: { code: "BAD_REQUEST", message: "We could not read this request." },
     });
   }
