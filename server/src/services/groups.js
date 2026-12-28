@@ -2,9 +2,8 @@ const mongoose = require("mongoose");
 const Group = require("../models/Group");
 const Member = require("../models/Member");
 const Activity = require("../models/Activity");
-const User = require("../models/User");
 const RuleError = require("../lib/RuleError");
-const { nameFromEmail } = require("./users");
+const { replaceEmailName } = require("./users");
 
 const MAX_PEOPLE = 50; // in one group, including me
 const DUPLICATE = 11000; // MongoDB's code for "this value already exists"
@@ -19,6 +18,40 @@ const nameTaken = (name) =>
 // About transactions: everything inside works together, or nothing is saved.
 // Every database call inside needs { session }, or it is not part of it.
 // MongoDB can run the function again if two requests touch the same data.
+
+// Add 1 to the version of a group that is not closed. Do this first in a transaction:
+// if two requests change the same group at the same time, MongoDB makes one of them
+// start again. So everything we read after this is always right.
+async function lockActiveGroup(groupId, closedMessage, session) {
+  const group = await Group.findOneAndUpdate(
+    { _id: groupId, status: "active" },
+    { $inc: { version: 1 } },
+    { session },
+  );
+  if (!group) throw new RuleError(409, "GROUP_CLOSED", closedMessage);
+}
+
+// Save one more person in a group. `makeTakenError` makes the error for a name that
+// is already used. Call lockActiveGroup first, so the count is right.
+async function saveNewMember(fields, makeTakenError, session) {
+  const count = await Member.findActive(fields.groupId).countDocuments().session(session);
+  if (count >= MAX_PEOPLE) {
+    throw new RuleError(409, "GROUP_FULL", `A group can have at most ${MAX_PEOPLE} people.`);
+  }
+
+  const member = new Member(fields);
+  try {
+    await member.save({ session });
+  } catch (error) {
+    // There are two unique indexes. Only the one with the name means "name taken".
+    if (error.code === DUPLICATE && error.keyPattern.name) throw makeTakenError(fields.name);
+    throw error;
+  }
+  return member;
+}
+
+// Add one line to the history of the group.
+const saveActivity = (fields, session) => Activity.create([fields], { session });
 
 // Make a group with me as the owner, and one member for each other name.
 function createGroup(user, { name, myName, people }) {
@@ -42,24 +75,16 @@ function createGroup(user, { name, myName, people }) {
       throw nameTaken(members[problem.index].name);
     }
 
-    // An email code user has no real name yet, so use this one.
-    await User.updateOne(
-      { _id: user._id, name: nameFromEmail(user.email) },
-      { $set: { name: myName } },
-      { session },
-    );
-
-    await Activity.create(
-      [
-        {
-          groupId: group._id,
-          actorMemberId: owner._id,
-          type: "group_created",
-          targetId: group._id,
-          after: { name },
-        },
-      ],
-      { session },
+    await replaceEmailName(user, myName, session);
+    await saveActivity(
+      {
+        groupId: group._id,
+        actorMemberId: owner._id,
+        type: "group_created",
+        targetId: group._id,
+        after: { name },
+      },
+      session,
     );
 
     return { group, me: owner, members };
@@ -69,43 +94,18 @@ function createGroup(user, { name, myName, people }) {
 // Add a name to a group. This person has no user yet.
 function addMember(groupId, actor, name) {
   return mongoose.connection.transaction(async (session) => {
-    // Change the group first. If two requests do this at the same time, MongoDB
-    // makes one of them start again, so the count below is always right.
-    const group = await Group.findOneAndUpdate(
-      { _id: groupId, status: "active" },
-      { $inc: { version: 1 } },
-      { session },
+    await lockActiveGroup(groupId, "This group is closed. Open it again to add people.", session);
+    const member = await saveNewMember({ groupId, name }, nameTaken, session);
+    await saveActivity(
+      {
+        groupId,
+        actorMemberId: actor._id,
+        type: "member_added",
+        targetId: member._id,
+        after: { name },
+      },
+      session,
     );
-    if (!group) {
-      throw new RuleError(409, "GROUP_CLOSED", "This group is closed. Open it again to add people.");
-    }
-
-    const count = await Member.findActive(groupId).countDocuments().session(session);
-    if (count >= MAX_PEOPLE) {
-      throw new RuleError(409, "GROUP_FULL", `A group can have at most ${MAX_PEOPLE} people.`);
-    }
-
-    const member = new Member({ groupId, name });
-    try {
-      await member.save({ session });
-    } catch (error) {
-      if (error.code === DUPLICATE) throw nameTaken(name);
-      throw error;
-    }
-
-    await Activity.create(
-      [
-        {
-          groupId,
-          actorMemberId: actor._id,
-          type: "member_added",
-          targetId: member._id,
-          after: { name },
-        },
-      ],
-      { session },
-    );
-
     return member;
   });
 }
@@ -129,4 +129,15 @@ async function getMyGroups(user) {
   );
 }
 
-module.exports = { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups };
+module.exports = {
+  MAX_PEOPLE,
+  DUPLICATE,
+  createGroup,
+  addMember,
+  getMembers,
+  getMyGroups,
+  // Also used in join.js:
+  lockActiveGroup,
+  saveNewMember,
+  saveActivity,
+};

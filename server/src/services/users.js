@@ -62,4 +62,14 @@ async function findOrCreateGoogleUser(profile) {
   return { user: renamedUser || user };
 }
 
-module.exports = { nameFromEmail, findOrCreateUser, findOrCreateGoogleUser };
+// An email code user has no real name yet. When we learn it, use it.
+// A name that is not the part of the email before @ stays the same.
+function replaceEmailName(user, name, session) {
+  return User.updateOne(
+    { _id: user._id, name: nameFromEmail(user.email) },
+    { $set: { name } },
+    { session },
+  );
+}
+
+module.exports = { replaceEmailName, findOrCreateUser, findOrCreateGoogleUser };
