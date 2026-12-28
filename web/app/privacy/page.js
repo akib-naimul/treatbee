@@ -22,12 +22,19 @@ export default function PrivacyPage() {
         <p>If you use Google, also the link to your photo and your Google account id.</p>
         <p>
           The names of your groups, the names you type for other people, and a history of changes
-          in each group. Only people in a group can see it.
+          in each group. Only people in a group can see all of it.
+        </p>
+        <p>
+          Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
+          started it and who has joined.
         </p>
       </Section>
 
       <Section title="Why we keep it">
-        <p>To sign you in, and to show each group to the people in it.</p>
+        <p>
+          To sign you in, to show each group to the people in it, and to help friends with the
+          invite link find their name.
+        </p>
       </Section>
 
       <Section title="Cookies">
@@ -45,6 +52,12 @@ export default function PrivacyPage() {
           the last one you asked for.
         </p>
         <p>We keep your email in this browser tab for up to 10 minutes while you sign in.</p>
+      </Section>
+
+      <Section title="Joining a group">
+        <p>
+          We keep the name you picked in this browser tab for up to 30 minutes while you join.
+        </p>
       </Section>
 
       <Section title="Companies that help us">

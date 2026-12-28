@@ -3,11 +3,13 @@
 import { useState } from "react";
 
 // Shown inside apps like Messenger, where Google sign-in does not work.
-export default function CopyLinkBox() {
+// `next` is the join page, or "". The other browser does not know the picked name,
+// so the friend must start from the join page there.
+export default function CopyLinkBox({ next }) {
   const [message, setMessage] = useState("");
 
   async function copyLink() {
-    const link = window.location.origin + "/sign-in";
+    const link = window.location.origin + (next || "/sign-in");
     try {
       await navigator.clipboard.writeText(link);
       setMessage("Link copied.");
@@ -25,7 +27,7 @@ export default function CopyLinkBox() {
         browser, and come back here.
       </p>
       <button type="button" className="button button-second mt-4" onClick={copyLink}>
-        Copy this page&apos;s link
+        {next ? "Copy the invite link" : "Copy this page's link"}
       </button>
       <div role="status">{message && <p className="mt-3 wrap-anywhere">{message}</p>}</div>
     </section>
