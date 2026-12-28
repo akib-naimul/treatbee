@@ -9,10 +9,12 @@ async function start() {
   if (!process.env.WEB_URL) throw new Error("WEB_URL is missing. Add it to server/.env");
   if (!process.env.CODE_SECRET) throw new Error("CODE_SECRET is missing. Add it to server/.env");
 
-  // The live site must be able to send emails.
+  // The live site must be able to send emails and use Google sign-in.
   if (process.env.NODE_ENV === "production") {
     if (!process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is missing. Add it on Render");
     if (!process.env.EMAIL_FROM) throw new Error("EMAIL_FROM is missing. Add it on Render");
+    if (!process.env.GOOGLE_CLIENT_ID) throw new Error("GOOGLE_CLIENT_ID is missing. Add it on Render");
+    if (!process.env.GOOGLE_CLIENT_SECRET) throw new Error("GOOGLE_CLIENT_SECRET is missing. Add it on Render");
   }
 
   await mongoose.connect(MONGODB_URI);
