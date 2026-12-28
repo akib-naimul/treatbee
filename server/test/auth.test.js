@@ -1,52 +1,14 @@
-const { test, before, after } = require("node:test");
+const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
-
-const WEB_URL = "http://localhost:3000";
-process.env.WEB_URL = WEB_URL; // checkOrigin compares with this
-
-const app = require("../src/app");
+const { startTestServer, WEB_URL } = require("../testHelpers/startTestServer");
 const User = require("../src/models/User");
 const Session = require("../src/models/Session");
 const { createSession } = require("../src/services/sessions");
 const { COOKIE_NAME } = require("../src/lib/sessionCookie");
 
-let memoryServer; // only used when TEST_MONGODB_URI is not set
-let server;
-let address;
-
-// ---------- Start and stop ----------
-
-before(async () => {
-  let uri = process.env.TEST_MONGODB_URI;
-  if (!uri) {
-    memoryServer = await MongoMemoryServer.create();
-    uri = memoryServer.getUri();
-  }
-
-  // Always use a new database name, so we can never delete real data.
-  const dbName = `treatbee-test-${crypto.randomBytes(4).toString("hex")}`;
-  await mongoose.connect(uri, { dbName });
-  await Promise.all([User.init(), Session.init()]); // wait for the unique indexes
-
-  // Port 0 means: pick any free port.
-  await new Promise((resolve) => {
-    server = app.listen(0, "127.0.0.1", resolve);
-  });
-  address = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-  if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
-  if (memoryServer) await memoryServer.stop();
-});
+const testServer = startTestServer();
 
 // ---------- Small helpers ----------
 
@@ -65,9 +27,10 @@ async function signIn() {
 
 const cookie = (value) => ({ Cookie: `${COOKIE_NAME}=${value}` });
 
-const getMe = (headers = {}) => fetch(`${address}/api/auth/me`, { headers });
+const getMe = (headers = {}) => fetch(`${testServer.address}/api/auth/me`, { headers });
 
-const logout = (headers = {}) => fetch(`${address}/api/auth/logout`, { method: "POST", headers });
+const logout = (headers = {}) =>
+  fetch(`${testServer.address}/api/auth/logout`, { method: "POST", headers });
 
 async function assertSignedOut(res) {
   assert.equal(res.status, 200);
@@ -171,7 +134,7 @@ test("two users cannot have the same email, even with different capital letters"
 });
 
 test("broken JSON gives 400", async () => {
-  const res = await fetch(`${address}/api/auth/logout`, {
+  const res = await fetch(`${testServer.address}/api/auth/logout`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: WEB_URL },
     body: '{"name": ',

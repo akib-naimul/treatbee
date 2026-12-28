@@ -7,6 +7,13 @@ const MONGODB_URI = process.env.MONGODB_URI;
 async function start() {
   if (!MONGODB_URI) throw new Error("MONGODB_URI is missing. Add it to server/.env");
   if (!process.env.WEB_URL) throw new Error("WEB_URL is missing. Add it to server/.env");
+  if (!process.env.CODE_SECRET) throw new Error("CODE_SECRET is missing. Add it to server/.env");
+
+  // The live site must be able to send emails.
+  if (process.env.NODE_ENV === "production") {
+    if (!process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is missing. Add it on Render");
+    if (!process.env.EMAIL_FROM) throw new Error("EMAIL_FROM is missing. Add it on Render");
+  }
 
   await mongoose.connect(MONGODB_URI);
   console.log("MongoDB connected");
