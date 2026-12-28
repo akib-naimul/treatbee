@@ -321,3 +321,90 @@ for (const [name, answer] of googleProblems) {
     assert.doesNotMatch(logs.join("\n"), /good-code|test-client-secret/);
   });
 }
+
+// ---------- Back to the join page ----------
+
+const TOKEN = "aB3_-".repeat(9).slice(0, 43); // it looks like a real invite token
+const JOIN_PAGE = `/join/${TOKEN}`;
+
+// Go to Google with this query, and come back.
+async function startWith(query, callbackQuery = "code=good-code") {
+  const res = await open(`/google?${query}`);
+  const state = new URL(res.headers.get("location")).searchParams.get("state");
+  return callback(`state=${state}&${callbackQuery}`, readCookie(res, GOOGLE_COOKIE));
+}
+
+const joinPageError = (error) =>
+  `${WEB_URL}/sign-in?error=${error}&next=${encodeURIComponent(JOIN_PAGE)}`;
+
+test("next: after signing in, the user is back on the join page", async () => {
+  googleProfile = newProfile();
+  const res = await startWith(`next=${encodeURIComponent(JOIN_PAGE)}`);
+  assert.equal(res.headers.get("location"), WEB_URL + JOIN_PAGE);
+  assert.ok(readCookie(res, COOKIE_NAME));
+});
+
+test("next: every error keeps it, so the user can try again", async (t) => {
+  const query = `next=${JOIN_PAGE}`;
+
+  const cancelled = await startWith(query, "error=access_denied");
+  assert.equal(cancelled.headers.get("location"), joinPageError("google_cancelled"));
+
+  const noCode = await startWith(query, "");
+  assert.equal(noCode.headers.get("location"), joinPageError("google_failed"));
+
+  googleProfile = newProfile({ email_verified: false });
+  const refused = new URL((await startWith(query)).headers.get("location"));
+  assert.equal(refused.searchParams.get("next"), JOIN_PAGE);
+
+  t.mock.method(console, "error", () => {}); // keep the test output clean
+  getGoogleProfile.mock.mockImplementationOnce(async () => {
+    throw new Error("Google is down");
+  });
+  assert.equal((await startWith(query)).headers.get("location"), joinPageError("google_failed"));
+
+  // A wrong state, but the cookie still knows the page.
+  const cookie = readCookie(await open(`/google?${query}`), GOOGLE_COOKIE);
+  const wrongState = await callback("state=wrong&code=good-code", cookie);
+  assert.equal(wrongState.headers.get("location"), joinPageError("google_failed"));
+});
+
+test("next: it also stays when Google is not set up", async () => {
+  const saved = process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_ID;
+  try {
+    const res = await open(`/google?next=${JOIN_PAGE}`);
+    assert.equal(res.headers.get("location"), joinPageError("google_failed"));
+  } finally {
+    process.env.GOOGLE_CLIENT_ID = saved;
+  }
+});
+
+const badNexts = [
+  ["another website", "next=https://evil.example"],
+  ["another website without https", "next=//evil.example"],
+  ["another page", "next=/join/../profile"],
+  ["a short token", "next=/join/short"],
+  ["a long token", `next=${JOIN_PAGE}A`],
+  ["something after the token", `next=${encodeURIComponent(`${JOIN_PAGE}?x=1`)}`],
+  ["a new line after the token", `next=${JOIN_PAGE}%0A`],
+  ["something before the page", `next=https://evil.example${JOIN_PAGE}`],
+  ["sent twice", `next=${JOIN_PAGE}&next=${JOIN_PAGE}`],
+  ["an object", `next[a]=${JOIN_PAGE}`],
+];
+
+for (const [name, query] of badNexts) {
+  test(`next is ignored: ${name}`, async () => {
+    googleProfile = newProfile();
+    assertSignedIn(await startWith(query)); // the normal home page
+    assertNotSignedIn(await startWith(query, "error=access_denied"), "google_cancelled");
+  });
+}
+
+test("next: a changed cookie cannot send the user to another website", async () => {
+  googleProfile = newProfile();
+  const { state, cookie } = await start();
+  const [savedState, verifier] = cookie.split(".");
+  const changed = `${savedState}.${verifier}.${encodeURIComponent("//evil")}`;
+  assertSignedIn(await callback(`state=${state}&code=good-code`, changed));
+});

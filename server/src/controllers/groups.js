@@ -1,15 +1,10 @@
 const { z } = require("zod");
 const { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups } = require("../services/groups");
-const sendError = require("../lib/sendError");
+const { resetLink, disconnectMember } = require("../services/join");
+const { text, myName, sendInputError } = require("../lib/input");
+const { toPublicMember } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
-
-// Remove spaces around the text and turn many spaces into one. Then check the length.
-const text = (max, emptyMessage, longMessage) =>
-  z
-    .string(emptyMessage)
-    .transform((value) => value.trim().replace(/\s+/g, " "))
-    .pipe(z.string().min(1, emptyMessage).max(max, longMessage));
 
 const personName = text(
   40,
@@ -20,7 +15,7 @@ const personName = text(
 const createGroupInput = z.object(
   {
     name: text(60, "Please enter a group name.", "The group name can have at most 60 characters."),
-    myName: text(40, "Please enter your name.", "Your name can have at most 40 characters."),
+    myName,
     people: z
       .array(personName, "Please send the people as a list of names.")
       .max(MAX_PEOPLE - 1, `A group can have at most ${MAX_PEOPLE} people.`), // and me
@@ -30,18 +25,9 @@ const createGroupInput = z.object(
 
 const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
-// Send the first problem. Every message above says what to fix.
-function sendInputError(res, input) {
-  sendError(res, 400, "INVALID_INPUT", input.error.issues[0].message);
-}
-
 // ---------- What we show to the browser ----------
 
-// We pick the fields one by one, so userId, email and inviteToken are never sent.
-function toPublicMember(member) {
-  return { id: member.id, name: member.name, joined: Boolean(member.userId) };
-}
-
+// We pick the fields one by one, so inviteToken is never sent.
 function toPublicGroup({ group, me, members }) {
   return {
     group: {
@@ -91,4 +77,26 @@ async function postMember(req, res) {
   res.status(201).json({ member: toPublicMember(member) });
 }
 
-module.exports = { postGroup, listGroups, getGroup, postMember };
+// The secret part of the invite link. Every member can share it.
+function getLink(req, res) {
+  res.json({ token: req.group.inviteToken });
+}
+
+async function postLinkReset(req, res) {
+  res.json({ token: await resetLink(req.group, req.member) });
+}
+
+async function postDisconnect(req, res) {
+  const member = await disconnectMember(req.group._id, req.member, req.params.memberId);
+  res.json({ member: toPublicMember(member) });
+}
+
+module.exports = {
+  postGroup,
+  listGroups,
+  getGroup,
+  postMember,
+  getLink,
+  postLinkReset,
+  postDisconnect,
+};
