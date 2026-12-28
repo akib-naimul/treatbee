@@ -2,6 +2,7 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const healthRoutes = require("./routes/health");
 const authRoutes = require("./routes/auth");
+const groupRoutes = require("./routes/groups");
 const checkOrigin = require("./middleware/checkOrigin");
 const { notFound, handleError } = require("./middleware/errors");
 
@@ -14,6 +15,7 @@ app.use(cookieParser()); // read cookies into req.cookies
 
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/groups", groupRoutes);
 
 // These two must stay last.
 app.use(notFound);

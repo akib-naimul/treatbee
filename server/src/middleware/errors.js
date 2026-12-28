@@ -1,3 +1,6 @@
+const RuleError = require("../lib/RuleError");
+const sendError = require("../lib/sendError");
+
 // No route matched.
 function notFound(req, res) {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "This address does not exist." } });
@@ -7,6 +10,9 @@ function notFound(req, res) {
 function handleError(error, req, res, next) {
   // Part of the answer was already sent, so let Express close the connection.
   if (res.headersSent) return next(error);
+
+  // A rule of the app was broken. This message is for the user.
+  if (error instanceof RuleError) return sendError(res, error.status, error.code, error.message);
 
   // Express gives a 4xx status when the request is wrong, like broken JSON (400)
   // or a body that is too big (413). Keep that status.
