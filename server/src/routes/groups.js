@@ -11,6 +11,12 @@ const {
   postLinkReset,
   postDisconnect,
 } = require("../controllers/groups");
+const {
+  postExpense,
+  patchExpense,
+  removeExpense,
+  postRestore,
+} = require("../controllers/expenses");
 
 const router = express.Router();
 
@@ -25,5 +31,9 @@ router.post("/:groupId/members", requireMember, postMember);
 router.post("/:groupId/members/:memberId/disconnect", requireMember, postDisconnect);
 router.get("/:groupId/link", requireMember, getLink);
 router.post("/:groupId/link/reset", requireMember, postLinkReset);
+router.post("/:groupId/expenses", requireMember, postExpense);
+router.patch("/:groupId/expenses/:expenseId", requireMember, patchExpense);
+router.delete("/:groupId/expenses/:expenseId", requireMember, removeExpense);
+router.post("/:groupId/expenses/:expenseId/restore", requireMember, postRestore);
 
 module.exports = router;
