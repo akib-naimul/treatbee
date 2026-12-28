@@ -1,7 +1,9 @@
 const { z } = require("zod");
 const { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups } = require("../services/groups");
 const { resetLink, disconnectMember } = require("../services/join");
-const { text, myName, sendInputError } = require("../lib/input");
+const { canEdit, getExpenses } = require("../services/expenses");
+const { text, myName, requestId, sendInputError } = require("../lib/input");
+const { toPublicExpense } = require("../lib/publicExpense");
 const { toPublicMember } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
@@ -14,6 +16,7 @@ const personName = text(
 
 const createGroupInput = z.object(
   {
+    requestId: requestId.optional(),
     name: text(60, "Please enter a group name.", "The group name can have at most 60 characters."),
     myName,
     people: z
@@ -27,8 +30,9 @@ const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
 // ---------- What we show to the browser ----------
 
-// We pick the fields one by one, so inviteToken is never sent.
-function toPublicGroup({ group, me, members }) {
+// Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
+async function readGroup(group, me) {
+  const [members, expenses] = await Promise.all([getMembers(group._id), getExpenses(group._id)]);
   return {
     group: {
       id: group.id,
@@ -39,6 +43,7 @@ function toPublicGroup({ group, me, members }) {
     },
     myMemberId: me.id,
     members: members.map(toPublicMember),
+    expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
   };
 }
 
@@ -48,8 +53,8 @@ async function postGroup(req, res) {
   const input = createGroupInput.safeParse(req.body);
   if (!input.success) return sendInputError(res, input);
 
-  const result = await createGroup(req.user, input.data);
-  res.status(201).json(toPublicGroup(result));
+  const { group, me, isNew } = await createGroup(req.user, input.data);
+  res.status(isNew ? 201 : 200).json(await readGroup(group, me));
 }
 
 async function listGroups(req, res) {
@@ -65,8 +70,7 @@ async function listGroups(req, res) {
 }
 
 async function getGroup(req, res) {
-  const members = await getMembers(req.group._id);
-  res.json(toPublicGroup({ group: req.group, me: req.member, members }));
+  res.json(await readGroup(req.group, req.member));
 }
 
 async function postMember(req, res) {

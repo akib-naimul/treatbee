@@ -53,12 +53,33 @@ async function saveNewMember(fields, makeTakenError, session) {
 // Add one line to the history of the group.
 const saveActivity = (fields, session) => Activity.create([fields], { session });
 
-// Make a group with me as the owner, and one member for each other name.
-function createGroup(user, { name, myName, people }) {
+// Did I already make a group with this requestId? Gives back the group and me, or null.
+async function findMyGroupByRequest(user, requestId) {
+  if (!requestId) return null;
+  const group = await Group.findOne({ createdBy: user._id, requestId });
+  const me = group && (await Member.findOne({ groupId: group._id, userId: user._id, status: "active" }));
+  return me && { group, me, isNew: false };
+}
+
+// Make a group. If the same request comes twice, give back the first group.
+async function createGroup(user, input) {
+  try {
+    return await saveNewGroup(user, input);
+  } catch (error) {
+    if (error.code !== DUPLICATE) throw error;
+    // The unique index stopped us: we already have a group with this requestId.
+    const saved = await findMyGroupByRequest(user, input.requestId);
+    if (!saved) throw error;
+    return saved;
+  }
+}
+
+// Save a group with me as the owner, and one member for each other name.
+function saveNewGroup(user, { requestId, name, myName, people }) {
   return mongoose.connection.transaction(async (session) => {
     // The group needs the owner's id, and the owner needs the group's id.
     // Mongoose makes both ids here, before anything is saved.
-    const group = new Group({ name });
+    const group = new Group({ name, requestId, createdBy: user._id });
     const owner = new Member({ groupId: group._id, name: myName, userId: user._id });
     group.ownerMemberId = owner._id;
     const others = people.map((personName) => new Member({ groupId: group._id, name: personName }));
@@ -87,7 +108,7 @@ function createGroup(user, { name, myName, people }) {
       session,
     );
 
-    return { group, me: owner, members };
+    return { group, me: owner, isNew: true };
   });
 }
 
@@ -136,7 +157,7 @@ module.exports = {
   addMember,
   getMembers,
   getMyGroups,
-  // Also used in join.js:
+  // Also used in join.js and expenses.js:
   lockActiveGroup,
   saveNewMember,
   saveActivity,
