@@ -1,9 +1,12 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import AddNameForm from "@/components/AddNameForm";
 import BackLink from "@/components/BackLink";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
@@ -12,18 +15,12 @@ import { useLoad } from "@/lib/useLoad";
 
 export default function Group({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
-  const { data, error, setData, tryAgain } = useLoad(path);
+  const router = useRouter();
+  const { data, error, setData, tryAgain } = useLoad(path, { refresh: true });
+  const [leaving, setLeaving] = useState(false); // true while I give my name back
 
-  if (error?.code === "GROUP_NOT_FOUND") {
-    return (
-      <main className="page">
-        <h1 className="font-display text-2xl font-bold">We could not find this group.</h1>
-        <Link href="/" className="text-link mt-4">
-          Your groups
-        </Link>
-      </main>
-    );
-  }
+  // While I am leaving, "not found" is normal: I am not in the group any more.
+  if (error?.code === "GROUP_NOT_FOUND" && !leaving) return <GroupNotFound />;
 
   if (!data) {
     return (
@@ -37,10 +34,67 @@ export default function Group({ groupId }) {
   }
 
   const { group, myMemberId, members } = data;
+  const isClosed = group.status === "closed";
+  const iAmOwner = myMemberId === group.ownerMemberId;
 
-  // Show the new member without loading the page again.
+  // Show a new or changed member without loading the page again.
   function showMember(member) {
-    setData((old) => ({ ...old, members: [...old.members, member] }));
+    setData((old) => {
+      const isInList = old.members.some(({ id }) => id === member.id);
+      return {
+        ...old,
+        members: isInList
+          ? old.members.map((other) => (other.id === member.id ? member : other))
+          : [...old.members, member],
+      };
+    });
+  }
+
+  const disconnect = (member) =>
+    api(`${path}/members/${member.id}/disconnect`, { method: "POST" });
+
+  // "That's not me": give the name back and go to the join page to pick the right one.
+  async function giveNameBack(me) {
+    setLeaving(true);
+    try {
+      const { token } = await api(`${path}/link`); // first, because later I cannot get it
+      await disconnect(me);
+      router.replace(`/join/${token}`);
+    } catch (problem) {
+      setLeaving(false);
+      throw problem; // the dialog shows it
+    }
+  }
+
+  // The button at the end of a row, if there is one.
+  function memberButton(member) {
+    // In a closed group nobody can join again, so I would lose the group.
+    if (member.id === myMemberId && !iAmOwner && !isClosed) {
+      return (
+        <ConfirmDialog
+          openText="That's not me"
+          openClass="text-link shrink-0"
+          title={`Not ${member.name}?`}
+          text="Your name stays in the group. You can pick another name after this."
+          confirmText="That's not me"
+          onConfirm={() => giveNameBack(member)}
+        />
+      );
+    }
+    if (iAmOwner && member.id !== myMemberId && member.joined) {
+      return (
+        <ConfirmDialog
+          openText="Disconnect"
+          openLabel={`Disconnect ${member.name}`}
+          openClass="text-link shrink-0"
+          title={`Disconnect ${member.name}?`}
+          text={`${member.name} can no longer open this group. The name and the bills stay. If a stranger took this name, also make a new link.`}
+          confirmText="Disconnect"
+          onConfirm={async () => showMember((await disconnect(member)).member)}
+        />
+      );
+    }
+    return null;
   }
 
   function memberText(member) {
@@ -52,6 +106,11 @@ export default function Group({ groupId }) {
     <main className="page pt-6">
       <BackLink />
       <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
+      {!isClosed && (
+        <Link href={`${path}/invite`} className="button button-main mt-6">
+          Invite people
+        </Link>
+      )}
 
       <h2 className="mt-8 font-display text-2xl font-bold">People</h2>
       <ul className="mt-2">
@@ -63,11 +122,13 @@ export default function Group({ groupId }) {
             text={memberText(member)}
             isMe={member.id === myMemberId}
             joined={member.joined}
-          />
+          >
+            {memberButton(member)}
+          </PersonRow>
         ))}
       </ul>
 
-      {group.status !== "closed" && (
+      {!isClosed && (
         <div className="mt-6">
           <AddSomeone path={path} onAdded={showMember} />
         </div>

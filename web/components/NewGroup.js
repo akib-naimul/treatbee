@@ -75,7 +75,8 @@ function NewGroupForm({ user }) {
         method: "POST",
         body: { name: groupName, myName, people: allPeople },
       });
-      router.replace(`/groups/${group.id}`); // the button stays off until the group opens
+      // The button stays off until the invite page opens.
+      router.replace(`/groups/${group.id}/invite?new=1`);
     } catch (problem) {
       setFormError(problem.message);
       setBusy(false);
