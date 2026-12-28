@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import CopyLinkBox from "@/components/CopyLinkBox";
 import { api } from "@/lib/api";
 import { clearPendingCode, readPendingCode, savePendingCode } from "@/lib/pendingCode";
+import { removeOldPendingJoin } from "@/lib/pendingJoin";
 
 // The server sends the user back with ?error= when Google sign-in did not work.
 const googleErrors = {
@@ -16,8 +17,10 @@ const googleErrors = {
 const SLOW_AFTER = 5000; // show the "waking up" text after 5 seconds
 const NEW_CODE_WAIT = 60000; // the server allows one code in 60 seconds
 
-export default function SignInForm({ inApp, errorCode }) {
+// `next` is the join page to go back to, or "".
+export default function SignInForm({ inApp, errorCode, next }) {
   const router = useRouter();
+  const nextPage = next || "/"; // where to go after signing in
   const [step, setStep] = useState("email"); // "email" or "code"
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -44,20 +47,25 @@ export default function SignInForm({ inApp, errorCode }) {
     setWaitUntil(saved.sentAt + NEW_CODE_WAIT);
   }, []);
 
-  // Wake up the server early. If the user is already signed in, go home.
+  // The name picked on the join page must not stay in this tab for more than 30 minutes.
+  useEffect(() => {
+    removeOldPendingJoin();
+  }, []);
+
+  // Wake up the server early. If the user is already signed in, go to the next page.
   useEffect(() => {
     let removed = false; // becomes true when this component leaves the page
     api("/auth/me")
       .then(({ user }) => {
         if (!user || removed) return;
         clearPendingCode();
-        router.replace("/");
+        router.replace(nextPage);
       })
       .catch(() => {}); // not a problem here: the user can still try to sign in
     return () => {
       removed = true;
     };
-  }, [router]);
+  }, [router, nextPage]);
 
   // Count down the seconds until a new code is allowed.
   useEffect(() => {
@@ -103,7 +111,7 @@ export default function SignInForm({ inApp, errorCode }) {
     event.preventDefault();
     if (!(await run("verify", "/auth/code/verify", { email, code }))) return;
     clearPendingCode();
-    router.replace("/"); // the button stays off until the home page opens
+    router.replace(nextPage); // the button stays off until the next page opens
   }
 
   function useOtherEmail() {
@@ -184,13 +192,18 @@ export default function SignInForm({ inApp, errorCode }) {
   return (
     <>
       <h1 className="page-title">Sign in</h1>
-      <p className="mt-2">No password to remember.</p>
+      <p className="mt-2">
+        {next ? "Last step: sign in to join the group." : "No password to remember."}
+      </p>
       {errorMessage}
 
       {!inApp && (
         <>
           {/* A normal link, not a Next.js Link. Link can load the address before the click. */}
-          <a href="/api/auth/google" className="button button-main mt-6">
+          <a
+            href={`/api/auth/google${next && `?next=${encodeURIComponent(next)}`}`}
+            className="button button-main mt-6"
+          >
             Continue with Google
           </a>
           <p className="mt-6 text-center">or</p>
@@ -221,7 +234,7 @@ export default function SignInForm({ inApp, errorCode }) {
       </form>
       {slowMessage}
 
-      {inApp && <CopyLinkBox />}
+      {inApp && <CopyLinkBox next={next} />}
     </>
   );
 }
