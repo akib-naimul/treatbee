@@ -1,16 +1,22 @@
 const express = require("express");
+const cookieParser = require("cookie-parser");
 const healthRoutes = require("./routes/health");
+const authRoutes = require("./routes/auth");
+const checkOrigin = require("./middleware/checkOrigin");
+const { notFound, handleError } = require("./middleware/errors");
 
 const app = express();
 
 app.disable("x-powered-by"); // do not tell visitors which framework we use
+app.use(checkOrigin); // block changes that come from other websites
 app.use(express.json()); // read JSON sent by the browser
+app.use(cookieParser()); // read cookies into req.cookies
 
 app.use("/api", healthRoutes);
+app.use("/api/auth", authRoutes);
 
-// No route matched.
-app.use((req, res) => {
-  res.status(404).json({ error: { code: "NOT_FOUND", message: "This address does not exist." } });
-});
+// These two must stay last.
+app.use(notFound);
+app.use(handleError);
 
 module.exports = app;
