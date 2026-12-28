@@ -1,0 +1,71 @@
+export const metadata = { title: "Privacy | Treatbee" };
+
+// One heading with its text below.
+function Section({ title, children }) {
+  return (
+    <section className="mt-8">
+      <h2 className="font-display text-2xl font-bold">{title}</h2>
+      <div className="mt-2 space-y-3">{children}</div>
+    </section>
+  );
+}
+
+// Keep this page true. When the app starts to save something new, change it here too.
+export default function PrivacyPage() {
+  return (
+    <main className="page">
+      <h1 className="page-title">Privacy</h1>
+      <p className="mt-2">Last updated: 28 December 2026</p>
+
+      <Section title="What we keep">
+        <p>Your name and your email.</p>
+        <p>If you use Google, also the link to your photo and your Google account id.</p>
+      </Section>
+
+      <Section title="Why we keep it">
+        <p>To sign you in.</p>
+      </Section>
+
+      <Section title="Cookies">
+        <p>We use only two cookies:</p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>One keeps you signed in for up to 30 days.</li>
+          <li>One is used during Google sign-in, for up to 10 minutes.</li>
+        </ul>
+        <p>We have no ads and no tracking cookies.</p>
+      </Section>
+
+      <Section title="Sign-in codes">
+        <p>
+          We never save your code as plain text. We delete the record of a code about 1 hour after
+          the last one you asked for.
+        </p>
+        <p>We keep your email in this browser tab for up to 10 minutes while you sign in.</p>
+      </Section>
+
+      <Section title="Companies that help us">
+        <p>These companies help us run Treatbee:</p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>Vercel: the website</li>
+          <li>Render: the server</li>
+          <li>MongoDB Atlas: the database</li>
+          <li>Resend: the emails</li>
+          <li>Google: sign-in with Google</li>
+        </ul>
+        <p>The server and the database are in Singapore.</p>
+      </Section>
+
+      <Section title="What we never do">
+        <p>We do not sell your data.</p>
+        <p>We never ask for a bKash PIN, a card number or an OTP from your bank.</p>
+      </Section>
+
+      <Section title="See or delete your data">
+        <p>Send an email to:</p>
+        <a href="mailto:akibnaimul2000@gmail.com" className="text-link wrap-anywhere">
+          akibnaimul2000@gmail.com
+        </a>
+      </Section>
+    </main>
+  );
+}

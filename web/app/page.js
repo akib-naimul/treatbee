@@ -1,11 +1,23 @@
-import ApiStatus from "@/components/ApiStatus";
+import Link from "next/link";
+import Account from "@/components/Account";
+
+export const metadata = { title: "Treatbee: split bills with friends" };
 
 export default function Home() {
   return (
-    <main className="mx-auto max-w-md px-5 py-12">
-      <h1 className="font-display text-4xl font-extrabold">Treatbee</h1>
-      <p className="mt-1 text-base">Split bills with friends.</p>
-      <ApiStatus />
+    <main className="page">
+      <h1 className="page-title">Treatbee</h1>
+      <p className="mt-2">Split bills with friends.</p>
+
+      <div className="mt-8">
+        <Account />
+      </div>
+
+      <footer className="mt-10 text-sm">
+        <Link href="/privacy" className="text-link">
+          Privacy
+        </Link>
+      </footer>
     </main>
   );
 }

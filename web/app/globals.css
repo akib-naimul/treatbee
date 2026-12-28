@@ -16,3 +16,54 @@
   --font-display: var(--font-anek);
   --font-body: var(--font-inter), var(--font-anek);
 }
+
+@layer base {
+  body {
+    font-size: 1.0625rem; /* 17px */
+  }
+
+  /* A clear outline for people who use the keyboard. */
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  /* Tailwind makes this text grey. We never use grey text. */
+  ::placeholder {
+    color: var(--color-ink);
+    opacity: 1;
+  }
+}
+
+/* Shapes that every page uses. */
+@layer components {
+  .page {
+    @apply mx-auto max-w-[28rem] px-6 py-12;
+  }
+
+  .page-title {
+    @apply font-display text-[2.5rem] leading-tight font-extrabold;
+  }
+
+  /* 56px high and fully round. Use it together with button-main or button-second. */
+  .button {
+    @apply flex min-h-14 w-full cursor-pointer items-center justify-center rounded-full border-[1.5px] border-ink px-6 text-center font-bold disabled:cursor-default;
+  }
+
+  .button-main {
+    @apply bg-ink text-ground;
+  }
+
+  .button-second {
+    @apply bg-ground text-ink;
+  }
+
+  /* A link or a small button that looks like text. It is 44px high, so it is easy to tap. */
+  .text-link {
+    @apply inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4 disabled:cursor-default disabled:no-underline;
+  }
+
+  .input {
+    @apply block h-13 w-full rounded-[14px] border-[1.5px] border-ink bg-ground px-4 text-base text-ink;
+  }
+}
