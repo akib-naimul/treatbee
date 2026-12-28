@@ -58,6 +58,11 @@
     @apply bg-ground text-ink;
   }
 
+  /* The yellow "Add" button. It stands next to an input, so it has the same height. */
+  .button-add {
+    @apply min-h-13 w-auto shrink-0 bg-sun text-ink;
+  }
+
   /* A link or a small button that looks like text. It is 44px high, so it is easy to tap. */
   .text-link {
     @apply inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4 disabled:cursor-default disabled:no-underline;
