@@ -4,6 +4,7 @@ const { createCode, skipWait, checkCode } = require("../services/loginCodes");
 const { findOrCreateUser } = require("../services/users");
 const emailService = require("../services/email"); // the whole object, so tests can replace sendCodeEmail
 const { COOKIE_NAME, cookieOptions } = require("../lib/sessionCookie");
+const sendError = require("../lib/sendError");
 
 // ---------- What the browser may send ----------
 
@@ -26,10 +27,6 @@ function toPublicUser(user) {
     email: user.email,
     avatarUrl: user.avatarUrl || null,
   };
-}
-
-function sendError(res, status, code, message) {
-  res.status(status).json({ error: { code, message } });
 }
 
 // ---------- Routes ----------

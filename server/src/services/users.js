@@ -62,4 +62,4 @@ async function findOrCreateGoogleUser(profile) {
   return { user: renamedUser || user };
 }
 
-module.exports = { findOrCreateUser, findOrCreateGoogleUser };
+module.exports = { nameFromEmail, findOrCreateUser, findOrCreateGoogleUser };
