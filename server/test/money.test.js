@@ -168,6 +168,24 @@ test('suggestPayments throws an error if the balances do not add up to 0', () =>
   assert.throws(() => suggestPayments({ Rafi: taka(100) }), error);
 });
 
+test('shares: the person with the biggest leftover gets the extra taka', () => {
+  // Exact shares are 33.33 and 66.67, so the extra taka goes to the couple.
+  const rows = splitAmount(taka(100), [
+    { memberId: 'single', weight: 1 },
+    { memberId: 'couple', weight: 2 },
+  ]);
+  assert.deepEqual(amounts(rows), [taka(33), taka(67)]);
+});
+
+test('equal amounts are matched first, so there are fewer payments', () => {
+  const payments = suggestPayments({ a: taka(-60), b: taka(-40), c: taka(40), d: taka(35), e: taka(25) });
+  assert.deepEqual(payments, [
+    { from: 'b', to: 'c', amount: taka(40) },
+    { from: 'a', to: 'd', amount: taka(35) },
+    { from: 'a', to: 'e', amount: taka(25) },
+  ]);
+});
+
 // ---------- 10,000 random groups ----------
 
 // Random numbers from a fixed start, so every run makes the same groups.
