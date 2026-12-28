@@ -83,7 +83,7 @@ async function verifyCode(req, res) {
 
   // Always the same message, so a stranger does not learn what was wrong.
   if (!(await checkCode(email, code))) {
-    return sendError(res, 400, "INVALID_CODE", "This code does not work. Please ask for a new one.");
+    return sendError(res, 400, "INVALID_CODE", "This code does not work. Check the numbers, or ask for a new one.");
   }
 
   const user = await findOrCreateUser(email);

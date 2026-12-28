@@ -1,0 +1,227 @@
+"use client"; // this part runs in the browser
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import CopyLinkBox from "@/components/CopyLinkBox";
+import { api } from "@/lib/api";
+import { clearPendingCode, readPendingCode, savePendingCode } from "@/lib/pendingCode";
+
+// The server sends the user back with ?error= when Google sign-in did not work.
+const googleErrors = {
+  google_cancelled: "You stopped the Google sign-in.",
+  use_email_code: "Please use the email code for this address.",
+  google_failed: "Google sign-in did not work. Please try again or use the email code.",
+};
+
+const SLOW_AFTER = 5000; // show the "waking up" text after 5 seconds
+const NEW_CODE_WAIT = 60000; // the server allows one code in 60 seconds
+
+export default function SignInForm({ inApp, errorCode }) {
+  const router = useRouter();
+  const [step, setStep] = useState("email"); // "email" or "code"
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  // hasOwn ignores every value that is not in our list.
+  const [error, setError] = useState(
+    Object.hasOwn(googleErrors, errorCode) ? googleErrors[errorCode] : "",
+  );
+  const [busy, setBusy] = useState(""); // "send", "verify" or "" (nothing is running)
+  const [slow, setSlow] = useState(false);
+  const [waitUntil, setWaitUntil] = useState(0); // when the user can ask for a new code
+  const [now, setNow] = useState(0);
+
+  const secondsLeft = Math.max(0, Math.ceil((waitUntil - now) / 1000));
+
+  // If we sent a code and the page was reloaded, go back to the code step.
+  useEffect(() => {
+    const saved = readPendingCode();
+    if (!saved) return;
+    // The server cannot see sessionStorage, so we can read it only after the page opens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEmail(saved.email);
+    setStep("code");
+    setNow(Date.now());
+    setWaitUntil(saved.sentAt + NEW_CODE_WAIT);
+  }, []);
+
+  // Wake up the server early. If the user is already signed in, go home.
+  useEffect(() => {
+    let removed = false; // becomes true when this component leaves the page
+    api("/auth/me")
+      .then(({ user }) => {
+        if (!user || removed) return;
+        clearPendingCode();
+        router.replace("/");
+      })
+      .catch(() => {}); // not a problem here: the user can still try to sign in
+    return () => {
+      removed = true;
+    };
+  }, [router]);
+
+  // Count down the seconds until a new code is allowed.
+  useEffect(() => {
+    if (!waitUntil) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= waitUntil) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [waitUntil]);
+
+  // Run one request. Gives back true if it worked, and shows the error if not.
+  async function run(name, path, body) {
+    setBusy(name);
+    setError("");
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_AFTER);
+    try {
+      await api(path, { method: "POST", body });
+      return true;
+    } catch (problem) {
+      setError(problem.message);
+      setBusy("");
+      return false;
+    } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
+    }
+  }
+
+  async function sendCode(event) {
+    event.preventDefault(); // do not reload the page
+    if (!(await run("send", "/auth/code/send", { email }))) return;
+    setBusy("");
+    setCode("");
+    setStep("code");
+    const sentAt = Date.now();
+    setNow(sentAt);
+    setWaitUntil(sentAt + NEW_CODE_WAIT);
+    savePendingCode(email, sentAt);
+  }
+
+  async function verifyCode(event) {
+    event.preventDefault();
+    if (!(await run("verify", "/auth/code/verify", { email, code }))) return;
+    clearPendingCode();
+    router.replace("/"); // the button stays off until the home page opens
+  }
+
+  function useOtherEmail() {
+    clearPendingCode();
+    setStep("email");
+    setError("");
+  }
+
+  // The same two messages are used in both steps.
+  const errorMessage = error && (
+    <p role="alert" className="mt-6 font-bold text-owe">
+      {error}
+    </p>
+  );
+  const slowMessage = (
+    <div role="status">
+      {slow && <p className="mt-3">Waking up the server. This can take a minute.</p>}
+    </div>
+  );
+
+  if (step === "code") {
+    return (
+      <>
+        <h1 className="page-title">Check your email</h1>
+        <p id="code-help" className="mt-2 wrap-anywhere">
+          We sent a 6-digit code to {email}.
+        </p>
+        {errorMessage}
+
+        <form onSubmit={verifyCode} className="mt-6">
+          <label htmlFor="code" className="font-bold">
+            6-digit code
+          </label>
+          <input
+            id="code"
+            className="input mt-2"
+            value={code}
+            // Keep only digits, so a code with spaces also works.
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            title="6 digits"
+            aria-describedby="code-help"
+            autoFocus
+            required
+          />
+          <button type="submit" className="button button-main mt-4" disabled={busy !== ""}>
+            {busy === "verify" ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
+        {slowMessage}
+
+        <div className="mt-4 flex flex-col items-start">
+          <button
+            type="button"
+            className="text-link"
+            onClick={sendCode}
+            disabled={busy !== "" || secondsLeft > 0}
+          >
+            {busy === "send" && "Sending..."}
+            {busy !== "send" && "Send a new code"}
+            {busy !== "send" && secondsLeft > 0 && ` (${secondsLeft} seconds)`}
+          </button>
+          <button
+            type="button"
+            className="text-link"
+            onClick={useOtherEmail}
+            disabled={busy !== ""}
+          >
+            Use a different email
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h1 className="page-title">Sign in</h1>
+      <p className="mt-2">No password to remember.</p>
+      {errorMessage}
+
+      {!inApp && (
+        <>
+          {/* A normal link, not a Next.js Link. Link can load the address before the click. */}
+          <a href="/api/auth/google" className="button button-main mt-6">
+            Continue with Google
+          </a>
+          <p className="mt-6 text-center">or</p>
+        </>
+      )}
+
+      <form onSubmit={sendCode} className="mt-6">
+        <label htmlFor="email" className="font-bold">
+          Your email
+        </label>
+        <input
+          id="email"
+          type="email"
+          className="input mt-2"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="email"
+          required
+        />
+        <button
+          type="submit"
+          // Only one ink button on the screen: Google if we show it, or else this one.
+          className={`button mt-4 ${inApp ? "button-main" : "button-second"}`}
+          disabled={busy !== ""}
+        >
+          {busy === "send" ? "Sending..." : "Email me a code"}
+        </button>
+      </form>
+      {slowMessage}
+
+      {inApp && <CopyLinkBox />}
+    </>
+  );
+}
