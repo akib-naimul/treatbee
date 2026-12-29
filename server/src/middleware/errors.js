@@ -12,7 +12,10 @@ function handleError(error, req, res, next) {
   if (res.headersSent) return next(error);
 
   // A rule of the app was broken. This message is for the user.
-  if (error instanceof RuleError) return sendError(res, error.status, error.code, error.message);
+  if (error instanceof RuleError) {
+    if (error.retryAfter) res.set("Retry-After", String(error.retryAfter)); // seconds to wait
+    return sendError(res, error.status, error.code, error.message);
+  }
 
   // Express gives a 4xx status when the request is wrong, like broken JSON (400)
   // or a body that is too big (413). Keep that status.

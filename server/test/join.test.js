@@ -4,6 +4,7 @@ const { startTestServer, signInTestUser, WEB_URL } = require("../testHelpers/sta
 const Group = require("../src/models/Group");
 const Member = require("../src/models/Member");
 const Activity = require("../src/models/Activity");
+const RateLimit = require("../src/models/RateLimit");
 const User = require("../src/models/User");
 
 const testServer = startTestServer();
@@ -203,6 +204,7 @@ test("20 users take the same name at the same time: exactly one wins, 5 times", 
   const users = await Promise.all(Array.from({ length: 20 }, () => signInTestUser()));
 
   for (let round = 1; round <= 5; round += 1) {
+    await RateLimit.deleteMany(); // all rounds come from one address, and that has a limit
     const group = await makeGroup();
     const [rafiId] = group.memberIds;
     const results = await Promise.all(

@@ -4,12 +4,14 @@ const healthRoutes = require("./routes/health");
 const authRoutes = require("./routes/auth");
 const groupRoutes = require("./routes/groups");
 const joinRoutes = require("./routes/join");
+const checkProxy = require("./middleware/checkProxy");
 const checkOrigin = require("./middleware/checkOrigin");
 const { notFound, handleError } = require("./middleware/errors");
 
 const app = express();
 
 app.disable("x-powered-by"); // do not tell visitors which framework we use
+app.use(checkProxy); // on the live site, only our website can use the API
 app.use(checkOrigin); // block changes that come from other websites
 app.use(express.json()); // read JSON sent by the browser
 app.use(cookieParser()); // read cookies into req.cookies

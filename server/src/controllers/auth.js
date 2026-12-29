@@ -5,6 +5,7 @@ const { findOrCreateUser } = require("../services/users");
 const emailService = require("../services/email"); // the whole object, so tests can replace sendCodeEmail
 const { COOKIE_NAME, cookieOptions } = require("../lib/sessionCookie");
 const sendError = require("../lib/sendError");
+const { checkDailyEmails, countDailyEmail } = require("../middleware/rateLimit");
 
 // ---------- What the browser may send ----------
 
@@ -53,11 +54,14 @@ async function sendCode(req, res) {
   }
   const { email } = input.data;
 
+  // Look first. A new code would stop the last one from working, but we could not send it.
+  await checkDailyEmails();
   const code = await createCode(email);
   if (!code) {
     return sendError(res, 429, "TOO_MANY_CODES", "Please wait a little before you ask for a new code.");
   }
 
+  await countDailyEmail(); // only now, because only now we really send an email
   try {
     await emailService.sendCodeEmail(email, code);
   } catch (error) {

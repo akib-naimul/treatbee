@@ -1,4 +1,4 @@
-const { before, after } = require("node:test");
+const { before, beforeEach, after } = require("node:test");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
@@ -7,8 +7,10 @@ const WEB_URL = "http://localhost:3000";
 process.env.WEB_URL = WEB_URL; // checkOrigin compares with this
 process.env.CODE_SECRET = "only-for-tests";
 delete process.env.RESEND_API_KEY; // tests must never send a real email
+delete process.env.PROXY_SECRET; // the tests of the limits set their own
 
 const app = require("../src/app");
+const RateLimit = require("../src/models/RateLimit");
 const User = require("../src/models/User");
 const { createSession } = require("../src/services/sessions");
 const { COOKIE_NAME } = require("../src/lib/sessionCookie");
@@ -42,6 +44,9 @@ function startTestServer() {
     });
     testServer.address = `http://127.0.0.1:${server.address().port}`;
   });
+
+  // All requests come from the same address, so every test starts with empty counts.
+  beforeEach(() => RateLimit.deleteMany());
 
   after(async () => {
     if (server) {
