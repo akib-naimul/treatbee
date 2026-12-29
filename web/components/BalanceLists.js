@@ -9,7 +9,7 @@ const FIRST_ROWS = 5; // a longer list has a button to show the rest
 
 // Who gets money back and who owes money. `data` is the answer of GET /groups/:id.
 export default function BalanceLists({ data }) {
-  const { balances, members, myMemberId } = data;
+  const { balances, members, myMemberId, isAllSquare } = data;
   const people = balances.map(({ memberId, amount }) => {
     const member = members.find(({ id }) => id === memberId); // not there if the person left
     return { id: memberId, amount, member, name: nameOf(memberId, data), isMe: memberId === myMemberId };
@@ -22,7 +22,6 @@ export default function BalanceLists({ data }) {
   const square = people.filter((person) => person.amount === 0 && person.member);
 
   // The top of the page already says "All square", or "You are square" if it is only me.
-  const isAllSquare = getters.length === 0;
   const isOnlyMe = square.length === 1 && square[0].isMe;
   const showSquare = square.length > 0 && !isAllSquare && !isOnlyMe;
 

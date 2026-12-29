@@ -1,5 +1,6 @@
 // The form of a bill without the screen: what is typed, what it means, and what is wrong.
 import { dayText } from "@/lib/dates";
+import { WRONG_NUMBER, amountProblem, dateProblem } from "@/lib/formProblems";
 import { MAX_AMOUNT, amountText, formatTaka, parseTaka, splitAmount } from "@/lib/money";
 
 export const MANY = "many"; // the payer when "More than one" is picked
@@ -117,14 +118,12 @@ export function readForm(form, { members, myMemberId }, splitSeed) {
 // `focusId` is the id of the input to go to.
 export function findProblems(form, bill, { members, myMemberId }) {
   const problems = [];
-  const add = (field, text, focusId = field) => problems.push({ field, text, focusId });
-  const WRONG_NUMBER = "Please enter a number, like 1250 or 10.50.";
+  // Without a text there is no problem.
+  function add(field, text, focusId = field) {
+    if (text) problems.push({ field, text, focusId });
+  }
 
-  if (form.amount.trim() === "") add("amount", "Please enter the amount.");
-  else if (bill.total === null) add("amount", WRONG_NUMBER);
-  else if (bill.total === 0) add("amount", "The amount must be more than 0.");
-  else if (!bill.hasTotal) add("amount", `The amount can be at most ${formatTaka(MAX_AMOUNT)}.`);
-
+  add("amount", amountProblem(form.amount));
   if (form.title.trim() === "") add("title", "Please enter what it was for.");
 
   // The same checks for the amounts of the payers and of an exact split.
@@ -149,6 +148,6 @@ export function findProblems(form, bill, { members, myMemberId }) {
     add("split", "Please choose who shares this bill.", `split-${members[0].id}`);
   }
 
-  if (form.date === "") add("date", "Please choose a date.");
+  add("date", dateProblem(form.date));
   return problems;
 }

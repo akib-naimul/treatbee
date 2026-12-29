@@ -1,6 +1,6 @@
 // The history of one bill as sentences, like "Sadia changed the amount from ৳4,580 to ৳4,850".
 import { shortDate } from "@/lib/dates";
-import { nameOf } from "@/lib/expenses";
+import { nameOf, smallName } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 
 const SIMPLE = {
@@ -8,12 +8,6 @@ const SIMPLE = {
   expense_deleted: "deleted this",
   expense_restored: "restored this",
 };
-
-// Inside a sentence we write "you", not "You".
-function smallName(memberId, data) {
-  const name = nameOf(memberId, data);
-  return name === "You" ? "you" : name;
-}
 
 // ["you", "Rafi", "Sadia"] -> "you, Rafi and Sadia"
 const joinWords = (words) =>
