@@ -18,6 +18,7 @@ const {
   removeExpense,
   postRestore,
 } = require("../controllers/expenses");
+const { postPayment, postChange } = require("../controllers/payments");
 
 const router = express.Router();
 
@@ -37,5 +38,9 @@ router.get("/:groupId/expenses/:expenseId", requireMember, getExpense);
 router.patch("/:groupId/expenses/:expenseId", requireMember, patchExpense);
 router.delete("/:groupId/expenses/:expenseId", requireMember, removeExpense);
 router.post("/:groupId/expenses/:expenseId/restore", requireMember, postRestore);
+router.post("/:groupId/settlements", requireMember, postPayment);
+router.post("/:groupId/settlements/:settlementId/confirm", requireMember, postChange("confirm"));
+router.post("/:groupId/settlements/:settlementId/reject", requireMember, postChange("reject"));
+router.post("/:groupId/settlements/:settlementId/cancel", requireMember, postChange("cancel"));
 
 module.exports = router;

@@ -180,9 +180,9 @@ test("wrong data gives an error and never wrong numbers", async (t) => {
     payers: [{ memberId: "a", amount: paid }],
     splits: [{ memberId: who, amount: share }],
   });
-  assert.deepEqual(getBalances(people, [bill(100, 100)]), { a: 100, b: -100 });
-  assert.throws(() => getBalances(people, [bill(100, 99)]), /do not add up to 0/);
-  assert.throws(() => getBalances(people, [bill(100, 100, "stranger")]), /do not add up to 0/);
+  assert.deepEqual(getBalances(people, [bill(100, 100)], []), { a: 100, b: -100 });
+  assert.throws(() => getBalances(people, [bill(100, 99)], []), /do not add up to 0/);
+  assert.throws(() => getBalances(people, [bill(100, 100, "stranger")], []), /do not add up to 0/);
 
   // The same through the API: somebody changed a share in the database.
   const group = await makeGroup(["You", "Rafi", "Sadia"]);

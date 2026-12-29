@@ -112,7 +112,7 @@ test("the list shows my groups, newest change first", async () => {
 
   const res = await call("GET", "", { cookie });
   assert.equal(res.status, 200);
-  const noBills = { status: "active", myBalance: 0, lastBillAt: null };
+  const noBills = { status: "active", myBalance: 0, toConfirm: 0, lastBillAt: null };
   assert.deepEqual(res.data, {
     youGet: 0,
     youOwe: 0,

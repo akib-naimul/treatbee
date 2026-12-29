@@ -6,7 +6,7 @@ const {
   getAllMembers,
   getMyGroups,
 } = require("../services/groups");
-const { getBalances } = require("../services/balances");
+const { getBalances, getIsAllSquare } = require("../services/balances");
 const { resetLink, disconnectMember } = require("../services/join");
 const {
   canEdit,
@@ -14,10 +14,14 @@ const {
   getDeletedExpenses,
   countExpenses,
 } = require("../services/expenses");
+const { getPayments } = require("../services/payments");
 const { text, myName, requestId, sendInputError } = require("../lib/input");
+const { suggestPayments } = require("../lib/money");
+const { canConfirm, canCancel } = require("../lib/paymentRules");
 const { toPublicExpense } = require("../lib/publicExpense");
 const { toPublicGroup } = require("../lib/publicGroup");
 const { toPublicMember } = require("../lib/publicMember");
+const { toPublicPayment } = require("../lib/publicPayment");
 
 // ---------- What the browser may send ----------
 
@@ -45,14 +49,15 @@ const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
 async function readGroup(group, me) {
-  const [expenses, deletedExpenses, nextSplitSeed] = await Promise.all([
+  const [expenses, deletedExpenses, nextSplitSeed, payments] = await Promise.all([
     getExpenses(group._id),
     getDeletedExpenses(group._id),
     countExpenses(group._id),
+    getPayments(group._id),
   ]);
-  // After the bills: then everybody who is on a bill is also in this list.
+  // After the bills and payments: then everybody who is in one of them is also in this list.
   const allMembers = await getAllMembers(group._id);
-  const balances = getBalances(allMembers, expenses);
+  const balances = getBalances(allMembers, expenses, payments);
 
   return {
     group: toPublicGroup(group),
@@ -60,6 +65,9 @@ async function readGroup(group, me) {
     members: allMembers.filter((member) => member.status === "active").map(toPublicMember),
     // Also people who left, because their balance can still be open.
     balances: allMembers.map(({ id }) => ({ memberId: id, amount: balances[id] })),
+    // Who should pay whom now. Never saved, because every bill and payment can change it.
+    suggestedPayments: suggestPayments(balances),
+    isAllSquare: getIsAllSquare(allMembers, expenses, payments, balances),
     totalSpent: expenses.reduce((sum, expense) => sum + expense.amount, 0),
     expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
     deletedExpenses: deletedExpenses.map(({ id, title, amount, deletedAt }) => ({
@@ -68,6 +76,12 @@ async function readGroup(group, me) {
       amount,
       deletedAt,
     })),
+    payments: payments.map((payment) =>
+      toPublicPayment(payment, {
+        canConfirm: canConfirm(group, me, payment),
+        canCancel: canCancel(group, me, payment),
+      }),
+    ),
     nextSplitSeed, // the page needs it to show the same shares as the server
   };
 }
@@ -90,12 +104,13 @@ async function listGroups(req, res) {
     // Two separate sums. Getting money in one group does not pay what I owe in another.
     youGet: sum(balances.filter((amount) => amount > 0)),
     youOwe: -sum(balances.filter((amount) => amount < 0)), // sent as an amount above 0
-    groups: groups.map(({ group, memberCount, myBalance, lastBillAt }) => ({
+    groups: groups.map(({ group, memberCount, myBalance, toConfirm, lastBillAt }) => ({
       id: group.id,
       name: group.name,
       status: group.status,
       memberCount,
       myBalance,
+      toConfirm, // how many payments wait for my answer
       lastBillAt,
     })),
   });
