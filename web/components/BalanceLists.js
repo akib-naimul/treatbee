@@ -28,8 +28,11 @@ export default function BalanceLists({ data }) {
 
   return (
     <>
-      {getters.length > 0 && <Box title="Gets money back" people={getters} color="text-get" />}
-      {owers.length > 0 && <Box title="Owes money" people={owers} color="text-owe" />}
+      {/* On a tablet the boxes stand next to each other, if all names and amounts fit. */}
+      <div className="md:max-lg:flex md:max-lg:flex-wrap md:max-lg:items-start md:max-lg:gap-x-4">
+        {getters.length > 0 && <Box title="Gets money back" people={getters} color="text-get" />}
+        {owers.length > 0 && <Box title="Owes money" people={owers} color="text-owe" />}
+      </div>
       {showSquare && <p className="mt-4 wrap-anywhere">{squareText(square)}</p>}
     </>
   );
@@ -59,7 +62,9 @@ function Box({ title, people, color }) {
   }
 
   return (
-    <section className="mt-6 rounded-[18px] border-[1.5px] border-ink px-4 pt-4 pb-1">
+    // On a tablet: half of the line ("basis"), but not less than the text needs ("min-w-fit").
+    // If the two do not fit like that, the second one goes below and both get the full width.
+    <section className="mt-6 rounded-[18px] border-[1.5px] border-ink px-4 pt-4 pb-1 md:max-lg:min-w-fit md:max-lg:flex-1 md:max-lg:basis-[calc(50%-0.5rem)]">
       <h2 id={id} className="font-display text-xl leading-tight font-bold">
         {title}
       </h2>
@@ -93,7 +98,7 @@ function BalanceRow({ person, color }) {
       <PersonCircle name={member?.name || name} isMe={isMe} joined={member?.joined} />
       {/* With a long name or a very big amount, the amount goes below the name. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-        <p className="min-w-24 flex-1 leading-snug font-bold wrap-anywhere">{name}</p>
+        <p className="min-w-24 flex-1 leading-snug font-bold md:max-lg:min-w-0 wrap-anywhere">{name}</p>
         <p className={`ml-auto font-display text-[1.375rem] leading-tight font-bold ${color}`}>
           {formatTaka(shown)}
         </p>

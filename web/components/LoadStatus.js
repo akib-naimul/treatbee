@@ -24,11 +24,11 @@ export default function LoadStatus({ error, tryAgain }) {
   if (!error) return <Loading />;
 
   return (
-    <>
+    <div className="one-column">
       <p role="alert">{error.message}</p>
       <button type="button" className="button button-main mt-4" onClick={tryAgain}>
         Try again
       </button>
-    </>
+    </div>
   );
 }

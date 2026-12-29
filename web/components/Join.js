@@ -61,7 +61,7 @@ export default function Join({ token }) {
   return (
     <>
       <header className="bg-sun">
-        <div className="mx-auto max-w-[28rem] px-6 py-8">
+        <div className="page-width py-8">
           <Logo />
           <p className="mt-6">You&apos;re invited to</p>
           <h1 className="page-title wrap-anywhere">{group.name}</h1>

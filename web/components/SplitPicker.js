@@ -110,8 +110,7 @@ export default function SplitPicker({ form, bill, people, change, problem }) {
 
 // One person with minus and plus. 0 shares means: not in this bill.
 function WeightRow({ id, label, weight, share, onChange, describedBy }) {
-  const buttonClass =
-    "flex size-11 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-ink text-2xl leading-none font-bold";
+  const buttonClass = "button-round border-[1.5px] border-ink leading-none font-bold";
 
   // On a very small phone, or with a very big amount, the share goes to the line below.
   return (

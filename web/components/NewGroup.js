@@ -138,7 +138,7 @@ function NewGroupForm({ user }) {
             <button
               type="button"
               aria-label={`Remove ${name}`}
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-2xl"
+              className="button-round"
               onClick={() => setPeople(people.filter((other) => other !== name))}
             >
               <span aria-hidden="true">×</span>

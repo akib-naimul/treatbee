@@ -78,7 +78,7 @@ export default function EditExpense({ groupId, expenseId }) {
   }
 
   return (
-    <main className="page pt-6">
+    <main className="page page-wide pt-6">
       <BackLink href={path} text="Back to the bill" />
       <h1 className="page-title mt-4">Edit expense</h1>
       <div className="mt-6">{content()}</div>

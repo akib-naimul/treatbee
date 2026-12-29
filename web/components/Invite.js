@@ -29,7 +29,7 @@ export default function Invite({ groupId, isNewGroup }) {
 
   if (!groupLoad.data || !linkLoad.data) {
     return (
-      <main className="page pt-6">
+      <main className="page page-wide pt-6">
         <BackLink href={path} text="Back to the group" replace={isNewGroup} />
         <div className="mt-4">
           <LoadStatus error={error} tryAgain={tryAgain} />
@@ -48,7 +48,7 @@ export default function Invite({ groupId, isNewGroup }) {
   }
 
   return (
-    <main className="page pt-6">
+    <main className="page page-wide pt-6">
       <div className="flex items-center justify-between gap-6">
         <BackLink href={path} text={group.name} replace={isNewGroup} />
         {isNewGroup && (
@@ -59,51 +59,57 @@ export default function Invite({ groupId, isNewGroup }) {
       </div>
       <h1 className="page-title mt-4">Get everyone in</h1>
 
-      <div className="mt-6 rounded-[14px] bg-sun p-3 text-center min-[375px]:p-5">
-        <div className="mx-auto max-w-[17rem] overflow-hidden rounded-[14px] bg-ground">
-          {/* marginSize is the empty border. A phone needs it to find the code. */}
-          <QRCodeSVG
-            value={joinLink}
-            level="M"
-            marginSize={4}
-            fgColor="#11130F"
-            bgColor="#FFFFFF"
-            role="img"
-            aria-label="QR code with the invite link"
-            className="block h-auto w-full"
-          />
+      <div className="columns-laptop">
+        <div>
+          <div className="mt-6 rounded-[14px] bg-sun p-3 text-center min-[375px]:p-5">
+            <div className="mx-auto max-w-[17rem] overflow-hidden rounded-[14px] bg-ground">
+              {/* marginSize is the empty border. A phone needs it to find the code. */}
+              <QRCodeSVG
+                value={joinLink}
+                level="M"
+                marginSize={4}
+                fgColor="#11130F"
+                bgColor="#FFFFFF"
+                role="img"
+                aria-label="QR code with the invite link"
+                className="block h-auto w-full"
+              />
+            </div>
+            <p className="mt-3 font-bold">Sitting together? Let them scan this.</p>
+          </div>
+
+          {/* With a new link this starts fresh, so "Link copied." is never about the old one. */}
+          <ShareButtons key={joinLink} groupName={group.name} joinLink={joinLink} />
+
+          <p className="mt-6">Anyone with this link can see the group and the names in it.</p>
+          {myMemberId === group.ownerMemberId && (
+            <ConfirmDialog
+              openText="Make a new link"
+              openClass="text-link mt-1"
+              title="Make a new link?"
+              text="The old link and QR code stop working at once. People who already joined stay."
+              confirmText="Make a new link"
+              onConfirm={makeNewLink}
+            />
+          )}
         </div>
-        <p className="mt-3 font-bold">Sitting together? Let them scan this.</p>
+
+        <div>
+          <h2 className="mt-8 font-display text-2xl font-bold lg:mt-6">People</h2>
+          <ul className="mt-2">
+            {members.map((member) => (
+              <PersonRow
+                key={member.id}
+                name={member.name}
+                title={member.id === myMemberId ? `You (${member.name})` : member.name}
+                text={member.joined ? "Joined" : "Hasn't joined yet"}
+                isMe={member.id === myMemberId}
+                joined={member.joined}
+              />
+            ))}
+          </ul>
+        </div>
       </div>
-
-      {/* With a new link this starts fresh, so "Link copied." is never about the old one. */}
-      <ShareButtons key={joinLink} groupName={group.name} joinLink={joinLink} />
-
-      <p className="mt-6">Anyone with this link can see the group and the names in it.</p>
-      {myMemberId === group.ownerMemberId && (
-        <ConfirmDialog
-          openText="Make a new link"
-          openClass="text-link mt-1"
-          title="Make a new link?"
-          text="The old link and QR code stop working at once. People who already joined stay."
-          confirmText="Make a new link"
-          onConfirm={makeNewLink}
-        />
-      )}
-
-      <h2 className="mt-8 font-display text-2xl font-bold">People</h2>
-      <ul className="mt-2">
-        {members.map((member) => (
-          <PersonRow
-            key={member.id}
-            name={member.name}
-            title={member.id === myMemberId ? `You (${member.name})` : member.name}
-            text={member.joined ? "Joined" : "Hasn't joined yet"}
-            isMe={member.id === myMemberId}
-            joined={member.joined}
-          />
-        ))}
-      </ul>
     </main>
   );
 }
