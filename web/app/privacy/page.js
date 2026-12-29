@@ -21,19 +21,20 @@ export default function PrivacyPage() {
         <p>Your name and your email.</p>
         <p>If you use Google, also the link to your photo and your Google account id.</p>
         <p>
-          The names of your groups, the names you type for other people, and a history of changes
-          in each group. Only people in a group can see all of it.
+          The names of your groups, the names you type for other people, the bills, and a history of
+          changes in each group. For each bill we keep the title, the amount, the date, the note, who
+          paid and each person&apos;s share. Only people in a group can see all of it.
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
-          started it and who has joined.
+          started it and who has joined. They cannot see the bills.
         </p>
       </Section>
 
       <Section title="Why we keep it">
         <p>
-          To sign you in, to show each group to the people in it, and to help friends with the
-          invite link find their name.
+          To sign you in, to show each group and its bills to the people in it, and to help friends
+          with the invite link find their name.
         </p>
       </Section>
 
@@ -57,6 +58,14 @@ export default function PrivacyPage() {
       <Section title="Joining a group">
         <p>
           We keep the name you picked in this browser tab for up to 30 minutes while you join.
+        </p>
+      </Section>
+
+      <Section title="Unsaved bills">
+        <p>
+          A bill that you have not saved yet stays on this phone for up to 7 days, so a weak
+          connection does not lose it. We remove it when you save the bill or sign out. If it is
+          older than 7 days, we remove it the next time you open your groups.
         </p>
       </Section>
 

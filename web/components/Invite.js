@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import BackLink from "@/components/BackLink";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import GroupClosed from "@/components/GroupClosed";
 import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
@@ -40,16 +41,7 @@ export default function Invite({ groupId, isNewGroup }) {
   const { group, myMemberId, members } = groupLoad.data;
   const joinLink = `${window.location.origin}/join/${linkLoad.data.token}`;
 
-  if (group.status === "closed") {
-    return (
-      <main className="page">
-        <h1 className="font-display text-2xl font-bold">This group is closed.</h1>
-        <Link href={path} className="text-link mt-4 wrap-anywhere">
-          Go to {group.name}
-        </Link>
-      </main>
-    );
-  }
+  if (group.status === "closed") return <GroupClosed path={path} name={group.name} />;
 
   async function makeNewLink() {
     linkLoad.setData(await api(`${path}/link/reset`, { method: "POST" }));

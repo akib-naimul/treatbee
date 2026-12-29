@@ -1,7 +1,7 @@
 const { z } = require("zod");
 const { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups } = require("../services/groups");
 const { resetLink, disconnectMember } = require("../services/join");
-const { canEdit, getExpenses } = require("../services/expenses");
+const { canEdit, getExpenses, countExpenses } = require("../services/expenses");
 const { text, myName, requestId, sendInputError } = require("../lib/input");
 const { toPublicExpense } = require("../lib/publicExpense");
 const { toPublicMember } = require("../lib/publicMember");
@@ -32,7 +32,11 @@ const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
 async function readGroup(group, me) {
-  const [members, expenses] = await Promise.all([getMembers(group._id), getExpenses(group._id)]);
+  const [members, expenses, nextSplitSeed] = await Promise.all([
+    getMembers(group._id),
+    getExpenses(group._id),
+    countExpenses(group._id),
+  ]);
   return {
     group: {
       id: group.id,
@@ -44,6 +48,7 @@ async function readGroup(group, me) {
     myMemberId: me.id,
     members: members.map(toPublicMember),
     expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
+    nextSplitSeed, // the page needs it to show the same shares as the server
   };
 }
 

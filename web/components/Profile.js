@@ -6,6 +6,7 @@ import { useState } from "react";
 import BackLink from "@/components/BackLink";
 import LoadStatus from "@/components/LoadStatus";
 import { api } from "@/lib/api";
+import { removeAllDrafts } from "@/lib/draft";
 import { useSignedInUser } from "@/lib/useLoad";
 
 export default function Profile() {
@@ -19,6 +20,7 @@ export default function Profile() {
     setSignOutError("");
     try {
       await api("/auth/logout", { method: "POST" });
+      removeAllDrafts(); // the next person on this phone must not see my bills
       router.replace("/"); // the button stays off until the home page opens
     } catch (problem) {
       setSignOutError(problem.message);
