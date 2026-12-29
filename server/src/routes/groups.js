@@ -12,6 +12,7 @@ const {
   postDisconnect,
 } = require("../controllers/groups");
 const {
+  getExpense,
   postExpense,
   patchExpense,
   removeExpense,
@@ -32,6 +33,7 @@ router.post("/:groupId/members/:memberId/disconnect", requireMember, postDisconn
 router.get("/:groupId/link", requireMember, getLink);
 router.post("/:groupId/link/reset", requireMember, postLinkReset);
 router.post("/:groupId/expenses", requireMember, postExpense);
+router.get("/:groupId/expenses/:expenseId", requireMember, getExpense);
 router.patch("/:groupId/expenses/:expenseId", requireMember, patchExpense);
 router.delete("/:groupId/expenses/:expenseId", requireMember, removeExpense);
 router.post("/:groupId/expenses/:expenseId/restore", requireMember, postRestore);

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const Activity = require("../models/Activity");
 const Expense = require("../models/Expense");
 const RuleError = require("../lib/RuleError");
 const formatTaka = require("../lib/formatTaka");
@@ -6,6 +7,8 @@ const { splitAmount } = require("../lib/money");
 const { getMembers, lockActiveGroup, saveActivity } = require("./groups");
 
 const RESTORE_TIME = 30 * 24 * 60 * 60 * 1000; // 30 days
+// A bill that was deleted before this moment cannot be restored any more.
+const restoreLimit = () => new Date(Date.now() - RESTORE_TIME);
 const CLOSED_MESSAGE = "This group is closed. Open it again to change bills.";
 
 // ---------- Checking a bill and calculating the shares ----------
@@ -97,14 +100,27 @@ function mayChange(group, actor, expense) {
 
 // For the page: show "Edit" and "Delete"? In a closed group nobody can change a bill.
 const canEdit = (group, actor, expense) =>
-  group.status === "active" && mayChange(group, actor, expense);
+  !expense.deletedAt && group.status === "active" && mayChange(group, actor, expense);
 
-// Find a bill of this group that I may change. It can be a deleted one.
-async function findBillToChange(group, actor, expenseId, session) {
+// For the page: show "Restore"?
+const canRestore = (group, actor, expense) =>
+  expense.deletedAt !== null &&
+  expense.deletedAt >= restoreLimit() &&
+  group.status === "active" &&
+  mayChange(group, actor, expense);
+
+// Find a bill of this group. It can be a deleted one.
+async function findBill(group, expenseId, session = null) {
   const expense =
     mongoose.isValidObjectId(expenseId) &&
     (await Expense.findOne({ _id: expenseId, groupId: group._id }).session(session));
   if (!expense) throw notFound();
+  return expense;
+}
+
+// The same, but only if I may change it.
+async function findBillToChange(group, actor, expenseId, session) {
+  const expense = await findBill(group, expenseId, session);
   if (!mayChange(group, actor, expense)) {
     throw new RuleError(
       403,
@@ -122,6 +138,19 @@ const notFound = () => new RuleError(404, "EXPENSE_NOT_FOUND", "We could not fin
 // The bills that are not deleted: newest date first, then newest added first.
 function getExpenses(groupId) {
   return Expense.find({ groupId, deletedAt: null }).sort({ date: -1, createdAt: -1, _id: -1 });
+}
+
+// The bills that we can still restore, newest deleted first.
+function getDeletedExpenses(groupId) {
+  return Expense.find({ groupId, deletedAt: { $gte: restoreLimit() } }).sort({ deletedAt: -1 });
+}
+
+// Everything that happened to one bill, newest first.
+function getHistory(expense) {
+  return Activity.find({ groupId: expense.groupId, targetId: expense._id }).sort({
+    createdAt: -1,
+    _id: -1,
+  });
 }
 
 // The number of bills in a group, also deleted ones. The next bill gets it as splitSeed. It is
@@ -169,6 +198,9 @@ function editExpense(group, actor, expenseId, { version, ...input }) {
   return mongoose.connection.transaction(async (session) => {
     const expense = await findBillToChange(group, actor, expenseId, session);
     if (expense.deletedAt) throw notFound();
+    // Nothing to change. For example, the same edit was saved before and only the answer got
+    // lost. So trying again is not a conflict, and the history does not get a second line.
+    if (isSameBill(expense, input)) return expense;
     await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
 
     if (expense.version !== version) {
@@ -207,7 +239,7 @@ function restoreExpense(group, actor, expenseId) {
     if (!expense.deletedAt) return expense; // not deleted
     await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
 
-    if (Date.now() - expense.deletedAt.getTime() > RESTORE_TIME) {
+    if (expense.deletedAt < restoreLimit()) {
       throw new RuleError(409, "TOO_LATE", "You can restore a bill only for 30 days.");
     }
     expense.deletedAt = null;
@@ -233,7 +265,11 @@ function saveExpenseActivity(type, actor, expense, change, session) {
 
 module.exports = {
   canEdit,
+  canRestore,
+  findBill,
   getExpenses,
+  getDeletedExpenses,
+  getHistory,
   countExpenses,
   addExpense,
   editExpense,

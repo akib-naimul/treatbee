@@ -32,6 +32,14 @@ export function parseTaka(text) {
   return Number.isSafeInteger(amount) ? amount : null;
 }
 
+// Poisha to the text in an amount input: 125000 -> "1250", 1050 -> "10.50". No commas,
+// because "1,250" is not an amount any more when the user types one more digit.
+export function amountText(amount) {
+  const taka = Math.floor(amount / 100);
+  const poisha = amount % 100;
+  return poisha === 0 ? String(taka) : `${taka}.${String(poisha).padStart(2, "0")}`;
+}
+
 // The same code as in server/src/lib/money.js. If you change one, change both.
 // server/test/webMoney.test.js checks that they give the same result.
 //

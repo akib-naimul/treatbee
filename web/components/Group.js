@@ -10,6 +10,7 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
+import { timeText } from "@/lib/dates";
 import { paidText, shareText, treatText } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 import { splitNames } from "@/lib/names";
@@ -104,6 +105,12 @@ export default function Group({ groupId }) {
     return member.joined ? "Joined" : "Hasn't joined yet";
   }
 
+  // "Sadia paid, 25 Dec" or "Rafi paid, today · Rafi's treat"
+  function billText(expense) {
+    const treat = expense.splitType === "treat" ? ` · ${treatText(expense.payers, data)}` : "";
+    return paidText(expense, data) + treat;
+  }
+
   return (
     <main className="page pt-6">
       <BackLink />
@@ -125,7 +132,13 @@ export default function Group({ groupId }) {
       ) : (
         <ul className="mt-2 divide-y divide-line">
           {data.expenses.map((expense) => (
-            <BillRow key={expense.id} expense={expense} data={data} />
+            <BillRow
+              key={expense.id}
+              href={`${path}/expenses/${expense.id}`}
+              expense={expense}
+              text={billText(expense)}
+              share={shareText(expense, data)}
+            />
           ))}
         </ul>
       )}
@@ -151,26 +164,40 @@ export default function Group({ groupId }) {
           <AddSomeone path={path} onAdded={showMember} />
         </div>
       )}
+
+      {data.deletedExpenses.length > 0 && (
+        <>
+          <h2 className="mt-8 font-display text-2xl font-bold">Deleted bills</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {data.deletedExpenses.map((expense) => (
+              <BillRow
+                key={expense.id}
+                href={`${path}/expenses/${expense.id}`}
+                expense={expense}
+                text={`Deleted ${timeText(expense.deletedAt)}`}
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </main>
   );
 }
 
-// One bill in the list. `data` has the names of the members.
-function BillRow({ expense, data }) {
-  const { title, amount, payers, splitType } = expense;
+// One bill in a list. The whole row is a link to its page.
+function BillRow({ href, expense, text, share }) {
   return (
-    <li className="flex items-start justify-between gap-3 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="leading-snug font-bold wrap-anywhere">{title}</p>
-        <p className="mt-1 text-sm wrap-anywhere">
-          {paidText(expense, data)}
-          {splitType === "treat" && ` · ${treatText(payers, data)}`}
-        </p>
-      </div>
-      <div className="max-w-1/2 shrink-0 text-right">
-        <p className="font-display text-xl leading-snug font-bold">{formatTaka(amount)}</p>
-        <p className="mt-1 text-sm">{shareText(expense, data)}</p>
-      </div>
+    <li>
+      <Link href={href} className="flex items-start justify-between gap-3 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="leading-snug font-bold wrap-anywhere">{expense.title}</p>
+          <p className="mt-1 text-sm wrap-anywhere">{text}</p>
+        </div>
+        <div className="max-w-1/2 shrink-0 text-right">
+          <p className="font-display text-xl leading-snug font-bold">{formatTaka(expense.amount)}</p>
+          {share && <p className="mt-1 text-sm">{share}</p>}
+        </div>
+      </Link>
     </li>
   );
 }

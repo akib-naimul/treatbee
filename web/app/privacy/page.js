@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <main className="page">
       <h1 className="page-title">Privacy</h1>
-      <p className="mt-2">Last updated: 28 December 2026</p>
+      <p className="mt-2">Last updated: 29 December 2026</p>
 
       <Section title="What we keep">
         <p>Your name and your email.</p>
@@ -24,6 +24,11 @@ export default function PrivacyPage() {
           The names of your groups, the names you type for other people, the bills, and a history of
           changes in each group. For each bill we keep the title, the amount, the date, the note, who
           paid and each person&apos;s share. Only people in a group can see all of it.
+        </p>
+        <p>
+          When someone changes a bill, we keep the old and the new values, who changed it and when.
+          A deleted bill is hidden, not erased. It can be restored for 30 days, and we keep it after
+          that too.
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who

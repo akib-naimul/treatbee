@@ -591,8 +591,9 @@ test("an edit saves the whole bill, before and after", async () => {
   assert.deepEqual(before, pick(old));
   assert.deepEqual(after, pick(expected));
 
-  // My screen is old now.
-  assertError(await patch(group, old.id, { version: 1, ...changes }), 409, "EDIT_CONFLICT");
+  // My screen is old now, so another change is a conflict.
+  const newChanges = { version: 1, ...changes, title: "Dinner" };
+  assertError(await patch(group, old.id, newChanges), 409, "EDIT_CONFLICT");
 });
 
 test("changing only the title does not move the extra taka", async () => {
@@ -604,6 +605,159 @@ test("changing only the title does not move the extra taka", async () => {
   const res = await patch(group, second.id, { version: 1, ...bill });
   assert.deepEqual(sharesOf(group, second), { You: 33, Rafi: 34, Sadia: 33 });
   assert.deepEqual(res.data.expense.splits, second.splits);
+});
+
+test("the same edit again: 200, also with an old version, and nothing changes", async () => {
+  const group = await makeGroup();
+  const { You, Rafi } = group.ids;
+  const everybody = Object.values(group.ids);
+  const splits = {
+    equal: [{ memberId: You }, { memberId: Rafi }],
+    shares: everybody.map((memberId) => ({ memberId, weight: 2 })),
+    exact: [{ memberId: You, amount: taka(100) }, { memberId: Rafi, amount: taka(200) }],
+    treat: undefined,
+  };
+  for (const [splitType, people] of Object.entries(splits)) {
+    const { id } = await add(group);
+    const payers = [{ memberId: You, amount: taka(100) }, { memberId: Rafi, amount: taka(200) }];
+    const edit = { version: 1, ...makeBill(group, { title: "Lunch", payers, splitType, people }) };
+    const first = await patch(group, id, edit);
+    assert.equal(first.data.expense.version, 2, first.text);
+    const before = await snapshot(group);
+
+    const again = await patch(group, id, edit); // the version in it is old now
+    assert.equal(again.status, 200, again.text);
+    assert.deepEqual(again.data, first.data);
+    assert.equal(await snapshot(group), before);
+
+    // One small difference, and it is a conflict again.
+    assertError(await patch(group, id, { ...edit, note: "x" }), 409, "EDIT_CONFLICT");
+    assert.equal(await snapshot(group), before);
+  }
+});
+
+test("the same edit 10 times at the same time: one new version, one line in the history", async () => {
+  const group = await makeGroup();
+  const { id } = await add(group);
+  const edit = { version: 1, ...makeBill(group, { title: "Lunch" }) };
+  const answers = await Promise.all(Array.from({ length: 10 }, () => patch(group, id, edit)));
+  for (const res of answers) {
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.data.expense.version, 2);
+  }
+  assert.equal((await Activity.find({ targetId: id, type: "expense_changed" })).length, 1);
+});
+
+// ---------- The page of one bill ----------
+
+const readOne = (group, id, cookie = group.cookie) =>
+  call("GET", `/${group.id}/expenses/${id}`, { cookie });
+
+test("one bill with its history, newest first", async () => {
+  const group = await makeGroup();
+  const { You, Rafi } = group.ids;
+  const rafi = await joinAs(group, "Rafi");
+  await add(group); // another bill, so the splitSeed below is 1
+  const added = await add(group, { note: "Yum" }, rafi);
+  const edited = await patch(group, added.id, { version: 1, ...makeBill(group, { title: "Lunch" }) });
+  await remove(group, added.id, rafi);
+  await restore(group, added.id);
+
+  const res = await readOne(group, added.id);
+  assert.equal(res.status, 200, res.text);
+  const { history, ...page } = res.data;
+  const groupPage = (await call("GET", `/${group.id}`, { cookie: group.cookie })).data;
+  assert.deepEqual(page, {
+    group: groupPage.group,
+    myMemberId: You,
+    members: groupPage.members,
+    expense: { ...edited.data.expense, splitSeed: 1, deletedAt: null, canRestore: false },
+  });
+
+  const lines = history.map((line) => [line.type, line.actorMemberId]);
+  assert.deepEqual(lines, [
+    ["expense_restored", You],
+    ["expense_deleted", Rafi],
+    ["expense_changed", You],
+    ["expense_added", Rafi],
+  ]);
+  // Only a change has the old and the new values.
+  const pick = ({ title, date, note, amount, payers, splitType, splits }) =>
+    ({ title, date, note, amount, payers, splitType, splits });
+  for (const { id, type, actorMemberId, createdAt, ...rest } of history) {
+    assert.ok(id && actorMemberId && !Number.isNaN(Date.parse(createdAt)));
+    const change = { before: pick(added), after: pick(edited.data.expense) };
+    assert.deepEqual(rest, type === "expense_changed" ? change : {});
+  }
+  const secrets = new RegExp(`requestId|inviteToken|userId|email|${group.user._id}`);
+  assert.doesNotMatch(res.text, secrets);
+});
+
+test("one bill: who may edit and restore, also deleted, closed, and after 30 days", async () => {
+  const group = await makeGroup(["You", "Rafi", "Sadia"]);
+  const rafi = await joinAs(group, "Rafi"); // only in the split
+  const { id } = await add(group);
+  // [canEdit, canRestore] for me and for Rafi
+  const flags = async () => {
+    const answers = [await readOne(group, id), await readOne(group, id, rafi)];
+    return answers.map(({ data }) => [data.expense.canEdit, data.expense.canRestore]);
+  };
+  const nothing = [false, false];
+  assert.deepEqual(await flags(), [[true, false], nothing]);
+
+  const deleted = await remove(group, id);
+  assert.equal(deleted.data.expense.canEdit, false);
+  assert.deepEqual(await flags(), [[false, true], nothing]);
+  const { expense } = (await readOne(group, id)).data;
+  assert.equal(expense.deletedAt, (await Expense.findById(id)).deletedAt.toISOString());
+
+  await Group.updateOne({ _id: group.id }, { status: "closed" });
+  assert.deepEqual(await flags(), [nothing, nothing]);
+  await Group.updateOne({ _id: group.id }, { status: "active" });
+
+  const day = 24 * 60 * 60 * 1000;
+  for (const [age, isInTime] of [[30 * day - 60000, true], [30 * day + 60000, false]]) {
+    await Expense.updateOne({ _id: id }, { deletedAt: new Date(Date.now() - age) });
+    assert.deepEqual(await flags(), [[false, isInTime], nothing]);
+    const { data } = await call("GET", `/${group.id}`, { cookie: group.cookie });
+    assert.equal(data.deletedExpenses.length, isInTime ? 1 : 0);
+  }
+});
+
+test("one bill: not for strangers, and not through another group", async () => {
+  const group = await makeGroup();
+  const otherGroup = await makeGroup();
+  const { id } = await add(group);
+  const stranger = await signInTestUser();
+  assertError(await readOne(group, id, stranger.cookie), 404, "GROUP_NOT_FOUND");
+  assertError(await readOne(group, id, null), 401, "NOT_SIGNED_IN");
+  assertError(await readOne(otherGroup, id), 404, "EXPENSE_NOT_FOUND");
+  assertError(await readOne(group, "abc"), 404, "EXPENSE_NOT_FOUND");
+  assertError(await readOne(group, group.id), 404, "EXPENSE_NOT_FOUND");
+});
+
+test("the group page gets the deleted bills, newest deleted first", async () => {
+  const group = await makeGroup();
+  const otherGroup = await makeGroup();
+  await remove(otherGroup, (await add(otherGroup)).id);
+  const readDeleted = async () =>
+    (await call("GET", `/${group.id}`, { cookie: group.cookie })).data.deletedExpenses;
+
+  const first = await add(group, { title: "First" });
+  const second = await add(group, { title: "Second" });
+  await add(group, { title: "Not deleted" });
+  assert.deepEqual(await readDeleted(), []);
+  await remove(group, second.id);
+  await remove(group, first.id);
+
+  const [newest, older, ...more] = await readDeleted();
+  assert.equal(more.length, 0);
+  const deletedAt = (await Expense.findById(first.id)).deletedAt.toISOString();
+  assert.deepEqual(newest, { id: first.id, title: "First", amount: taka(300), deletedAt });
+  assert.equal(older.id, second.id);
+
+  await restore(group, first.id);
+  assert.deepEqual((await readDeleted()).map(({ id }) => id), [second.id]);
 });
 
 // ---------- Who can do what (section 7.9) ----------
@@ -626,7 +780,7 @@ test("who can add, edit, delete and restore", async () => {
   for (const who of ["owner", "added", "paid"]) {
     const cookie = cookies[who];
     assert.equal((await readExpenses(group, cookie))[0].canEdit, true);
-    const edited = await patch(group, id, { version, ...makeBill(group, { payers }) }, cookie);
+    const edited = await patch(group, id, { version, ...makeBill(group, { payers, title: who }) }, cookie);
     assert.equal(edited.status, 200, `${who}: ${edited.text}`);
     version += 1;
     assert.equal((await remove(group, id, cookie)).status, 200, who);
@@ -738,7 +892,8 @@ test("a closed group: we can read the bills, but not change them", async () => {
   const before = await snapshot(group);
 
   assertError(await post(group, makeBill(group)), 409, "GROUP_CLOSED");
-  assertError(await patch(group, id, { version: 1, ...makeBill(group) }), 409, "GROUP_CLOSED");
+  const edit = { version: 1, ...makeBill(group, { title: "New" }) };
+  assertError(await patch(group, id, edit), 409, "GROUP_CLOSED");
   assertError(await remove(group, id), 409, "GROUP_CLOSED");
   assertError(await restore(group, deleted.id), 409, "GROUP_CLOSED");
   // The bill was saved before the group closed, and only the answer got lost.

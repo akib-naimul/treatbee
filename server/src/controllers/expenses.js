@@ -1,14 +1,20 @@
 const { z } = require("zod");
 const {
   canEdit,
+  canRestore,
+  findBill,
+  getHistory,
   addExpense,
   editExpense,
   deleteExpense,
   restoreExpense,
 } = require("../services/expenses");
+const { getMembers } = require("../services/groups");
 const formatTaka = require("../lib/formatTaka");
 const { text, requestId, sendInputError } = require("../lib/input");
-const { toPublicExpense } = require("../lib/publicExpense");
+const { toPublicExpense, toPublicHistory } = require("../lib/publicExpense");
+const { toPublicGroup } = require("../lib/publicGroup");
+const { toPublicMember } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
 
@@ -84,6 +90,25 @@ function sendBillError(req, res, error) {
   res.status(status).json({ error: { code, message }, expense: forMe(req, expense) });
 }
 
+// Everything the page of one bill needs. Also for a deleted bill and in a closed group.
+async function getExpense(req, res) {
+  const { group, member } = req;
+  const expense = await findBill(group, req.params.expenseId);
+  const [members, history] = await Promise.all([getMembers(group._id), getHistory(expense)]);
+  res.json({
+    group: toPublicGroup(group),
+    myMemberId: member.id,
+    members: members.map(toPublicMember),
+    expense: {
+      ...forMe(req, expense),
+      splitSeed: expense.splitSeed, // the edit page needs it to show the same shares
+      deletedAt: expense.deletedAt,
+      canRestore: canRestore(group, member, expense),
+    },
+    history: history.map(toPublicHistory),
+  });
+}
+
 async function postExpense(req, res) {
   const input = addInput.safeParse(req.body);
   if (!input.success) return sendInputError(res, input);
@@ -119,4 +144,4 @@ async function postRestore(req, res) {
   res.json({ expense: forMe(req, expense) });
 }
 
-module.exports = { postExpense, patchExpense, removeExpense, postRestore };
+module.exports = { getExpense, postExpense, patchExpense, removeExpense, postRestore };

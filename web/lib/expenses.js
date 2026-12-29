@@ -1,4 +1,4 @@
-// Small texts about bills, used in the list of bills and on the "Add expense" page.
+// Small texts about bills, used on every page that shows a bill.
 import { dayName } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 
@@ -31,3 +31,7 @@ export function shareText({ payers, splits }, { myMemberId }) {
   if (!mySplit && !payers.some(isMine)) return "not your bill";
   return `your share ${formatTaka(mySplit ? mySplit.amount : 0)}`;
 }
+
+// The WhatsApp message to the person who added a bill.
+export const askText = (name, { title, amount }, group) =>
+  `Hi ${name}! Can you tell me more about "${title}" (${formatTaka(amount)}) in our group "${group.name}" on Treatbee?`;
