@@ -4,7 +4,7 @@ export default function PillRadio({ name, label, checked, onPick, className = ""
   return (
     <label
       className={`relative flex min-h-11 items-center justify-center border-[1.5px] border-ink py-2 text-center font-bold wrap-anywhere ${
-        checked ? "bg-ink text-ground" : "bg-ground text-ink"
+        checked ? "bg-ink text-ground" : "bg-ground text-ink pointer-fine:hover:bg-sun"
       } ${className}`}
     >
       <input

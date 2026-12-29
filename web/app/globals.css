@@ -10,6 +10,20 @@
   --color-line: #c9cbc4;
 }
 
+/* The three sizes of the app. Change a width only here, never in a page. */
+/* md is a tablet (768px and up), lg is a laptop (1024px and up). */
+:root {
+  --page-width: 28rem; /* phone */
+
+  @variant md {
+    --page-width: 36rem;
+  }
+
+  @variant lg {
+    --page-width: 32rem;
+  }
+}
+
 /* The fonts come from layout.js. They give us font-display and font-body. */
 /* Inter has no taka sign, so font-body borrows it from Anek Bangla. */
 @theme inline {
@@ -20,6 +34,7 @@
 @layer base {
   body {
     font-size: 1.0625rem; /* 17px */
+    padding-top: env(safe-area-inset-top); /* the notch. In a normal browser this is 0. */
   }
 
   /* A clear outline for people who use the keyboard. */
@@ -37,8 +52,35 @@
 
 /* Shapes that every page uses. */
 @layer components {
+  /* In the middle of the screen, and never wider than --page-width. Both sides get half of the
+     space that is left, but never less than the notch of a phone on its side. */
+  .page-width,
   .page {
-    @apply mx-auto max-w-[28rem] px-6 py-12;
+    margin-left: max(env(safe-area-inset-left), (100% - var(--page-width)) / 2);
+    margin-right: max(env(safe-area-inset-right), (100% - var(--page-width)) / 2);
+    @apply px-6;
+  }
+
+  .page {
+    @apply py-12;
+    padding-bottom: max(3rem, env(safe-area-inset-bottom)); /* the home bar of an iPhone */
+  }
+
+  /* Pages with much content are wider on a laptop, because they have two columns. */
+  .page-wide {
+    @variant lg {
+      --page-width: 68rem;
+    }
+  }
+
+  /* Two columns on a laptop. On smaller screens everything stays below each other. */
+  .columns-laptop {
+    @apply lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-16;
+  }
+
+  /* On a wide page, but not wider than the text of a page with one column. */
+  .one-column {
+    @apply lg:max-w-[29rem];
   }
 
   .page-title {
@@ -63,6 +105,11 @@
     @apply min-h-13 w-auto shrink-0 bg-sun text-ink;
   }
 
+  /* A small round button: plus, minus and remove. */
+  .button-round {
+    @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-2xl;
+  }
+
   /* A link or a small button that looks like text. It is 44px high, so it is easy to tap. */
   .text-link {
     @apply inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4 disabled:cursor-default disabled:no-underline;
@@ -79,5 +126,30 @@
 
   .input {
     @apply block h-13 w-full rounded-[14px] border-[1.5px] border-ink bg-ground px-4 text-base text-ink;
+  }
+
+  /* What changes under the mouse. Only with a real mouse: a phone would keep the colour
+     after a tap. :not(:disabled) means: not on a button that is off. */
+  @media (hover: hover) and (pointer: fine) {
+    .button:hover:not(:disabled),
+    .button-round:hover {
+      @apply bg-sun text-ink;
+    }
+
+    /* This one is yellow already. */
+    .button-add:hover:not(:disabled) {
+      @apply bg-ink text-ground;
+    }
+
+    /* These links have a line already, so it gets thicker. */
+    .text-link:hover:not(:disabled),
+    .text-link:hover .underline {
+      text-decoration-thickness: 3px;
+    }
+
+    /* A whole row is a link, like a bill or a group: the line is only under its title. */
+    .row-link:hover .row-title {
+      @apply underline decoration-2 underline-offset-4;
+    }
   }
 }

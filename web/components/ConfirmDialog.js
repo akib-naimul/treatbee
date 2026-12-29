@@ -60,7 +60,8 @@ export default function ConfirmDialog({
         ref={dialog}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        className="m-auto w-[calc(100%-2rem)] max-w-[24rem] rounded-[14px] border-[1.5px] border-ink bg-ground p-6 text-ink backdrop:bg-ink/60"
+        // The height leaves space for the home bar of an iPhone. A longer text scrolls inside.
+        className="m-auto max-h-[calc(100dvh-4.5rem)] w-[calc(100%-2rem)] max-w-[24rem] rounded-[14px] border-[1.5px] border-ink bg-ground p-6 text-ink backdrop:bg-ink/60"
         // Escape. While we wait for the server, stay open, so an error can be seen.
         onCancel={(event) => busy && event.preventDefault()}
         // Browsers do this by themselves, but Safari does not focus a button after a tap.

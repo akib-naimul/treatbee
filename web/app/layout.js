@@ -18,6 +18,10 @@ export const metadata = {
   description: "Split bills with friends.",
 };
 
+// "cover" lets a page use the whole screen of a phone, also next to the notch. Without it, the
+// browser says that the notch and the home bar are 0 wide (env(safe-area-inset-...) in globals.css).
+export const viewport = { viewportFit: "cover" };
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${anek.variable} ${inter.variable}`}>

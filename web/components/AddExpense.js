@@ -22,7 +22,7 @@ export default function AddExpense({ groupId }) {
   if (data?.group.status === "closed") return <GroupClosed path={path} name={data.group.name} />;
 
   return (
-    <main className="page pt-6">
+    <main className="page page-wide pt-6">
       {/* "flex" lets a long group name get shorter, so it never makes the page wider. */}
       <div className="flex">
         <BackLink href={path} text={data ? data.group.name : "Back to the group"} />

@@ -53,25 +53,25 @@ function SignedInHome({ user }) {
   return (
     <>
       <header className="bg-sun">
-        <div className="mx-auto flex max-w-[28rem] items-center justify-between px-6 py-5">
+        <div className="page-width page-wide flex items-center justify-between py-5">
           <Logo />
           <Link
             href="/profile"
             aria-label="Your profile"
-            className="flex size-11 items-center justify-center rounded-full bg-ink font-bold text-ground"
+            className="flex size-11 items-center justify-center rounded-full bg-ink font-bold text-ground pointer-fine:hover:bg-ground pointer-fine:hover:text-ink"
           >
             {firstLetter(user.name)}
           </Link>
         </div>
         {data && !isEmpty && (
-          <div className="mx-auto grid max-w-[28rem] grid-cols-2 gap-4 px-6 pb-6">
+          <div className="page-width page-wide grid grid-cols-2 gap-4 pb-6 lg:gap-x-16">
             <BigTotal label="You get" amount={data.youGet} />
             <BigTotal label="You owe" amount={data.youOwe} />
           </div>
         )}
       </header>
 
-      <main className="page pt-8">
+      <main className="page page-wide pt-8">
         <div className="flex items-center justify-between gap-3">
           {/* A little smaller on very small phones, so both fit on one line. */}
           <h1 className="page-title text-[2rem] min-[375px]:text-[2.5rem]">Your groups</h1>
@@ -86,12 +86,12 @@ function SignedInHome({ user }) {
         <div className="mt-4">
           {!data && <LoadStatus error={error} tryAgain={tryAgain} />}
           {isEmpty && (
-            <>
+            <div className="one-column">
               <p>No groups yet. Make one for your next outing.</p>
               <Link href="/groups/new" className="button button-main mt-6">
                 New group
               </Link>
-            </>
+            </div>
           )}
           {data && !isEmpty && <GroupList groups={data.groups} />}
         </div>
@@ -117,15 +117,17 @@ function BigTotal({ label, amount }) {
 
 function GroupList({ groups }) {
   return (
-    <ul className="divide-y-[1.5px] divide-ink">
+    // On a laptop there are two groups next to each other, so there the lines are different:
+    // above each group, but not above the first two.
+    <ul className="columns-laptop divide-y-[1.5px] divide-ink lg:items-stretch lg:divide-y-0">
       {groups.map((group) => (
-        <li key={group.id}>
+        <li key={group.id} className="border-ink lg:nth-[n+3]:border-t-[1.5px]">
           <Link
             href={`/groups/${group.id}`}
-            className="flex items-start justify-between gap-4 py-4"
+            className="row-link flex items-start justify-between gap-4 py-4"
           >
             <span className="min-w-0 flex-1">
-              <span className="block font-display text-2xl leading-tight font-bold wrap-anywhere">
+              <span className="row-title block font-display text-2xl leading-tight font-bold wrap-anywhere">
                 {group.name}
               </span>
               <span className="mt-1 block text-sm">

@@ -17,4 +17,5 @@ A phone-first web app for friends to record shared costs and see who owes whom.
 - The terminal is Windows PowerShell. Do not chain commands with `&&`.
 - Store money as whole poisha (1 taka = 100 poisha). Never use decimals.
 - Design: white background, ink text, no grey text. Use the colours in `web/app/globals.css`.
+- Every new page must work at 320, 390, 768, 1024, 1366 and 1920px, and on a phone on its side.
 - Explain changes in simple, plain English.

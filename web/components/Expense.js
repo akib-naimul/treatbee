@@ -28,7 +28,7 @@ export default function Expense({ groupId, expenseId }) {
 
   if (!data) {
     return (
-      <main className="page pt-6">
+      <main className="page page-wide pt-6">
         <BackLink href={groupPath} text="Back to the group" />
         <div className="mt-4">
           <LoadStatus error={error} tryAgain={tryAgain} />
@@ -55,7 +55,7 @@ export default function Expense({ groupId, expenseId }) {
   const amountSize = `${Math.min(4, 26 / amount.length)}rem`;
 
   return (
-    <main className="page pt-6">
+    <main className="page page-wide pt-6">
       <div className="flex items-center justify-between gap-6">
         <BackLink href={groupPath} text={group.name} />
         {expense.canEdit && (
@@ -65,71 +65,79 @@ export default function Expense({ groupId, expenseId }) {
         )}
       </div>
 
-      <div role="status">
-        {expense.deletedAt && <p className="mt-4 font-bold">This bill is deleted.</p>}
-      </div>
-      {expense.canRestore && <RestoreButton onRestore={() => send("POST", `${path}/restore`)} />}
+      {/* On a laptop the buttons are below the first part. They come last here, so the keyboard
+          and screen readers get everything in the same order as on a phone. */}
+      <div className="columns-laptop lg:grid-rows-[auto_1fr]">
+        <div>
+          <div role="status">
+            {expense.deletedAt && <p className="mt-4 font-bold">This bill is deleted.</p>}
+          </div>
+          {expense.canRestore && <RestoreButton onRestore={() => send("POST", `${path}/restore`)} />}
 
-      <h1 ref={title} tabIndex={-1} className="page-title mt-4 text-[2rem] wrap-anywhere">
-        {expense.title}
-      </h1>
-      <p className="font-display leading-tight font-extrabold" style={{ fontSize: amountSize }}>
-        {amount}
-      </p>
-      <p className="mt-1 wrap-anywhere">{paidText(expense, data)}</p>
-      {expense.note && <p className="mt-3 whitespace-pre-line wrap-anywhere">{expense.note}</p>}
+          <h1 ref={title} tabIndex={-1} className="page-title mt-4 text-[2rem] wrap-anywhere">
+            {expense.title}
+          </h1>
+          <p className="font-display leading-tight font-extrabold" style={{ fontSize: amountSize }}>
+            {amount}
+          </p>
+          <p className="mt-1 wrap-anywhere">{paidText(expense, data)}</p>
+          {expense.note && <p className="mt-3 whitespace-pre-line wrap-anywhere">{expense.note}</p>}
 
-      {payers.length > 1 && (
-        <>
-          <h2 className="mt-8 font-display text-2xl font-bold">Who paid</h2>
-          <ul className="mt-2">
-            {payers.map((payer) => (
-              <MoneyRow key={payer.memberId} row={payer} data={data} />
+          {payers.length > 1 && (
+            <>
+              <h2 className="mt-8 font-display text-2xl font-bold">Who paid</h2>
+              <ul className="mt-2">
+                {payers.map((payer) => (
+                  <MoneyRow key={payer.memberId} row={payer} data={data} />
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+
+        <div className="lg:row-span-2">
+          <h2 className="mt-8 font-display text-2xl font-bold lg:mt-4">Shares</h2>
+          {splitType === "treat" ? (
+            <p className="mt-2 wrap-anywhere">{treatText(payers, data)}. Nobody owes anything.</p>
+          ) : (
+            <ul className="mt-2">
+              {splits.map((split) => (
+                <MoneyRow
+                  key={split.memberId}
+                  row={split}
+                  data={data}
+                  text={splitType === "shares" && `${split.weight} ${split.weight === 1 ? "share" : "shares"}`}
+                />
+              ))}
+            </ul>
+          )}
+
+          <h2 className="mt-8 font-display text-2xl font-bold">What happened here</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {history.map((line) => (
+              <li key={line.id} className="py-3 wrap-anywhere">
+                {historyTexts(line, data).map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+                <p className="mt-1 text-sm">{timeText(line.createdAt)}</p>
+              </li>
             ))}
           </ul>
-        </>
-      )}
+        </div>
 
-      <h2 className="mt-8 font-display text-2xl font-bold">Shares</h2>
-      {splitType === "treat" ? (
-        <p className="mt-2 wrap-anywhere">{treatText(payers, data)}. Nobody owes anything.</p>
-      ) : (
-        <ul className="mt-2">
-          {splits.map((split) => (
-            <MoneyRow
-              key={split.memberId}
-              row={split}
-              data={data}
-              text={splitType === "shares" && `${split.weight} ${split.weight === 1 ? "share" : "shares"}`}
+        <div className="mt-8 space-y-3">
+          <AskButton data={data} />
+          {expense.canEdit && (
+            <ConfirmDialog
+              openText="Delete"
+              openClass="button button-second"
+              title={`Delete "${expense.title}"?`}
+              text="The bill goes to Deleted bills. You can restore it for 30 days."
+              confirmText="Delete"
+              onConfirm={() => send("DELETE", path)}
             />
-          ))}
-        </ul>
-      )}
-
-      <h2 className="mt-8 font-display text-2xl font-bold">What happened here</h2>
-      <ul className="mt-2 divide-y divide-line">
-        {history.map((line) => (
-          <li key={line.id} className="py-3 wrap-anywhere">
-            {historyTexts(line, data).map((text) => (
-              <p key={text}>{text}</p>
-            ))}
-            <p className="mt-1 text-sm">{timeText(line.createdAt)}</p>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-8 space-y-3">
-        <AskButton data={data} />
-        {expense.canEdit && (
-          <ConfirmDialog
-            openText="Delete"
-            openClass="button button-second"
-            title={`Delete "${expense.title}"?`}
-            text="The bill goes to Deleted bills. You can restore it for 30 days."
-            confirmText="Delete"
-            onConfirm={() => send("DELETE", path)}
-          />
-        )}
+          )}
+        </div>
       </div>
     </main>
   );

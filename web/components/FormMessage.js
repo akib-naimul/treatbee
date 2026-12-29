@@ -7,7 +7,7 @@ export default function FormMessage({ message, text, href, linkText }) {
   useEffect(() => link.current.focus(), []); // the "Save" button is gone, so move the focus
 
   return (
-    <>
+    <div className="one-column">
       <p role="alert" className="font-bold">
         {message}
       </p>
@@ -15,6 +15,6 @@ export default function FormMessage({ message, text, href, linkText }) {
       <Link ref={link} href={href} replace className="button button-main mt-6">
         {linkText}
       </Link>
-    </>
+    </div>
   );
 }
