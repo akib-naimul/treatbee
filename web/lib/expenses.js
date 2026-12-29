@@ -8,6 +8,12 @@ export function nameOf(memberId, { members, myMemberId }) {
   return members.find((member) => member.id === memberId)?.name || "Someone";
 }
 
+// The same inside a sentence: "you", not "You".
+export function smallName(memberId, data) {
+  const name = nameOf(memberId, data);
+  return name === "You" ? "you" : name;
+}
+
 // "You paid, today" or "Rafi and 1 more paid, yesterday"
 export function paidText({ payers, date }, group) {
   const names = payers.map((payer) => nameOf(payer.memberId, group));

@@ -32,6 +32,9 @@ export default function Group({ groupId }) {
   const { group, members } = data;
   const isClosed = group.status === "closed";
   const hasBills = data.expenses.length > 0;
+  // Somebody can also owe money without a bill, for example after a paid bill was deleted.
+  const hasNumbers = hasBills || data.balances.some((row) => row.amount !== 0);
+  const canSettle = data.suggestedPayments.length > 0 || data.payments.length > 0;
   // Also when I am alone: then there is nobody to wait for, but somebody to invite.
   const canInvite = members.length === 1 || members.some((member) => !member.joined);
 
@@ -42,8 +45,8 @@ export default function Group({ groupId }) {
   }
 
   return (
-    // With no bills there is too little for two columns.
-    <main className={`page pt-6 ${hasBills ? "page-wide" : ""}`}>
+    // Without numbers there is too little for two columns.
+    <main className={`page pt-6 ${hasNumbers ? "page-wide" : ""}`}>
       <div className="flex items-center justify-between gap-6">
         <BackLink />
         <Link href={`${path}/people`} className="text-link min-w-11 shrink-0 justify-end">
@@ -52,22 +55,30 @@ export default function Group({ groupId }) {
       </div>
       <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
 
-      <div className={hasBills ? "columns-laptop" : ""}>
+      <div className={hasNumbers ? "columns-laptop" : ""}>
         <LeftSide>
-          {hasBills && (
+          {hasNumbers && (
             <>
               <MyBalance data={data} />
               <BalanceLists data={data} />
             </>
           )}
 
-          {!isClosed && (
-            <div className="mt-8 space-y-3">
-              <Link href={`${path}/add`} className="button button-main">
-                Add expense
-              </Link>
-              {canInvite && (
-                <Link href={`${path}/invite`} className="button button-second">
+          {(!isClosed || canSettle) && (
+            // The small buttons stand next to each other, or below each other if they do not fit.
+            <div className="mt-8 flex flex-wrap gap-3">
+              {!isClosed && (
+                <Link href={`${path}/add`} className="button button-main">
+                  Add expense
+                </Link>
+              )}
+              {canSettle && (
+                <Link href={`${path}/settle`} className="button button-second flex-1 basis-40 px-4">
+                  Settle up
+                </Link>
+              )}
+              {!isClosed && canInvite && (
+                <Link href={`${path}/invite`} className="button button-second flex-1 basis-40 px-4">
                   Invite people
                 </Link>
               )}
@@ -76,7 +87,7 @@ export default function Group({ groupId }) {
         </LeftSide>
 
         <div>
-          <h2 className={`mt-8 font-display text-2xl font-bold ${hasBills ? "lg:mt-6" : ""}`}>
+          <h2 className={`mt-8 font-display text-2xl font-bold ${hasNumbers ? "lg:mt-6" : ""}`}>
             What we spent
           </h2>
           {!hasBills ? (

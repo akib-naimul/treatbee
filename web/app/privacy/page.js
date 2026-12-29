@@ -21,9 +21,15 @@ export default function PrivacyPage() {
         <p>Your name and your email.</p>
         <p>If you use Google, also the link to your photo and your Google account id.</p>
         <p>
-          The names of your groups, the names you type for other people, the bills, and a history of
-          changes in each group. For each bill we keep the title, the amount, the date, the note, who
-          paid and each person&apos;s share. Only people in a group can see all of it.
+          The names of your groups, the names you type for other people, the bills, the payments,
+          and a history of changes in each group. For each bill we keep the title, the amount, the
+          date, the note, who paid and each person&apos;s share. Only people in a group can see all
+          of it.
+        </p>
+        <p>
+          For each payment you record, we keep who paid whom, the amount, how it was paid, the day,
+          the note, who recorded it and who confirmed it. We keep it also after someone takes it
+          back or rejects it.
         </p>
         <p>
           When someone changes a bill, we keep the old and the new values, who changed it and when.
@@ -32,14 +38,14 @@ export default function PrivacyPage() {
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
-          started it and who has joined. They cannot see the bills.
+          started it and who has joined. They cannot see the bills or the payments.
         </p>
       </Section>
 
       <Section title="Why we keep it">
         <p>
-          To sign you in, to show each group and its bills to the people in it, and to help friends
-          with the invite link find their name.
+          To sign you in, to show each group with its bills and payments to the people in it, and to
+          help friends with the invite link find their name.
         </p>
       </Section>
 

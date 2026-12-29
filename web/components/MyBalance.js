@@ -3,9 +3,8 @@ import { useCountTo } from "@/lib/useCountTo";
 
 // My balance, very big, and what the group spent. `data` is the answer of GET /groups/:id.
 export default function MyBalance({ data }) {
-  const { balances, myMemberId, totalSpent } = data;
+  const { balances, myMemberId, totalSpent, isAllSquare } = data;
   const mine = balances.find((row) => row.memberId === myMemberId).amount;
-  const isAllSquare = balances.every((row) => row.amount === 0);
   const spent = useCountTo(totalSpent);
 
   return (
