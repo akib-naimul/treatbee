@@ -10,6 +10,7 @@ const GIVE_UP_AFTER = 90000; // stop trying after 90 seconds
 const REFRESH_EVERY = 20000; // with { refresh: true }: get fresh data every 20 seconds
 
 // Trying again can help only if the server is asleep (0) or has a problem (500 and up).
+// Not after 429 (too many requests): then the user must wait, as the message says.
 const canTryAgain = (problem) => problem.status === 0 || problem.status >= 500;
 
 // Load data from the API when the page opens. If it fails, keep trying for a while.

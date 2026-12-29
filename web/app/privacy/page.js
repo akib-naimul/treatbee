@@ -60,6 +60,17 @@ export default function PrivacyPage() {
         <p>We keep your email in this browser tab for up to 10 minutes while you sign in.</p>
       </Section>
 
+      <Section title="Stopping abuse">
+        <p>
+          We count how often one internet address asks for a code, tries a code, opens an invite link
+          or joins a group. This stops programs that do it thousands of times.
+        </p>
+        <p>
+          We do not save the address itself, only a scrambled form of it. We delete it after about 1
+          hour at most.
+        </p>
+      </Section>
+
       <Section title="Joining a group">
         <p>
           We keep the name you picked in this browser tab for up to 30 minutes while you join.

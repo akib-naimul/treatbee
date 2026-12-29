@@ -15,6 +15,11 @@ async function start() {
     if (!process.env.EMAIL_FROM) throw new Error("EMAIL_FROM is missing. Add it on Render");
     if (!process.env.GOOGLE_CLIENT_ID) throw new Error("GOOGLE_CLIENT_ID is missing. Add it on Render");
     if (!process.env.GOOGLE_CLIENT_SECRET) throw new Error("GOOGLE_CLIENT_SECRET is missing. Add it on Render");
+    // Without it, everybody could use the API directly and go around the limits.
+    if (!process.env.PROXY_SECRET) throw new Error("PROXY_SECRET is missing. Add it on Render");
+    if (process.env.PROXY_SECRET.length < 32) {
+      throw new Error("PROXY_SECRET is too short. It needs at least 32 characters");
+    }
   }
 
   await mongoose.connect(MONGODB_URI);

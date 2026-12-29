@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const { startTestServer, WEB_URL } = require("../testHelpers/startTestServer");
 const emailService = require("../src/services/email");
 const LoginCode = require("../src/models/LoginCode");
+const RateLimit = require("../src/models/RateLimit");
 const User = require("../src/models/User");
 
 const testServer = startTestServer();
@@ -140,6 +141,7 @@ test("a new code makes the old one stop working", async () => {
 
 test("20 verify requests at the same time: the code works only once", async () => {
   for (let round = 1; round <= 10; round++) {
+    await RateLimit.deleteMany(); // all rounds come from one address, and that has a limit
     const email = newEmail();
     const code = await getCode(email);
     const answers = await Promise.all(Array.from({ length: 20 }, () => verify(email, code)));
