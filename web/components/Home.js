@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect } from "react";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
+import { momentDay } from "@/lib/dates";
 import { removeOldDrafts } from "@/lib/draft";
+import { formatTaka } from "@/lib/money";
 import { firstLetter } from "@/lib/names";
 import { useLoad } from "@/lib/useLoad";
 
@@ -44,7 +46,8 @@ export default function Home() {
 }
 
 function SignedInHome({ user }) {
-  const { data, error, tryAgain } = useLoad("/groups");
+  // Fresh numbers when I come back to the page.
+  const { data, error, tryAgain } = useLoad("/groups", { refresh: true });
   const isEmpty = data?.groups.length === 0;
 
   return (
@@ -60,6 +63,12 @@ function SignedInHome({ user }) {
             {firstLetter(user.name)}
           </Link>
         </div>
+        {data && !isEmpty && (
+          <div className="mx-auto grid max-w-[28rem] grid-cols-2 gap-4 px-6 pb-6">
+            <BigTotal label="You get" amount={data.youGet} />
+            <BigTotal label="You owe" amount={data.youOwe} />
+          </div>
+        )}
       </header>
 
       <main className="page pt-8">
@@ -91,22 +100,57 @@ function SignedInHome({ user }) {
   );
 }
 
+// "You get" or "You owe" from all groups together. The two are never mixed.
+function BigTotal({ label, amount }) {
+  const text = formatTaka(amount);
+  // Long amounts get smaller. 1cqw is 1% of the width of this box ("@container").
+  const size = `min(2.75rem, ${150 / text.length}cqw)`;
+  return (
+    <div className="@container">
+      <p className="font-bold">{label}</p>
+      <p className="font-display leading-tight font-extrabold" style={{ fontSize: size }}>
+        {text}
+      </p>
+    </div>
+  );
+}
+
 function GroupList({ groups }) {
   return (
     <ul className="divide-y-[1.5px] divide-ink">
       {groups.map((group) => (
         <li key={group.id}>
-          <Link href={`/groups/${group.id}`} className="block py-4">
-            <span className="block font-display text-2xl leading-tight font-bold wrap-anywhere">
-              {group.name}
+          <Link
+            href={`/groups/${group.id}`}
+            className="flex items-start justify-between gap-4 py-4"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-2xl leading-tight font-bold wrap-anywhere">
+                {group.name}
+              </span>
+              <span className="mt-1 block text-sm">
+                {group.memberCount === 1 ? "1 person" : `${group.memberCount} people`}
+                {group.lastBillAt && `, last added ${momentDay(group.lastBillAt)}`}
+                {group.status === "closed" && " · Closed"}
+              </span>
             </span>
-            <span className="mt-1 block text-sm">
-              {group.memberCount === 1 ? "1 person" : `${group.memberCount} people`}
-              {group.status === "closed" && " · Closed"}
-            </span>
+            {group.lastBillAt && <GroupBalance amount={group.myBalance} />}
           </Link>
         </li>
       ))}
     </ul>
+  );
+}
+
+// My balance in one group, at the end of its row.
+function GroupBalance({ amount }) {
+  if (amount === 0) return <span className="shrink-0 pt-1 font-bold">All square</span>;
+  return (
+    <span className={`max-w-1/2 shrink-0 text-right ${amount > 0 ? "text-get" : "text-owe"}`}>
+      <span className="block text-sm font-bold">{amount > 0 ? "You get" : "You owe"}</span>{" "}
+      <span className="block font-display text-xl leading-tight font-bold">
+        {formatTaka(Math.abs(amount))}
+      </span>
+    </span>
   );
 }

@@ -2,7 +2,9 @@ const mongoose = require("mongoose");
 const Group = require("../models/Group");
 const Member = require("../models/Member");
 const Activity = require("../models/Activity");
+const Expense = require("../models/Expense");
 const RuleError = require("../lib/RuleError");
+const { getBalances } = require("./balances");
 const { replaceEmailName } = require("./users");
 
 const MAX_PEOPLE = 50; // in one group, including me
@@ -136,18 +138,37 @@ function getMembers(groupId) {
   return Member.findActive(groupId).sort({ _id: 1 });
 }
 
-// My groups, newest change first.
+// Everybody in the group, also people who left. For the balances.
+function getAllMembers(groupId) {
+  return Member.find({ groupId }).sort({ _id: 1 });
+}
+
+// My groups, newest change first, each with my balance.
 async function getMyGroups(user) {
   const myMembers = await Member.find({ userId: user._id, status: "active" });
-  const groupIds = myMembers.map((member) => member.groupId);
-  const groups = await Group.find({ _id: { $in: groupIds } }).sort({ updatedAt: -1 });
+  const inMyGroups = { groupId: { $in: myMembers.map((member) => member.groupId) } };
 
-  return Promise.all(
-    groups.map(async (group) => ({
+  // One query for all groups, not one for each group. The members come after the bills:
+  // then everybody who is on a bill is also in the list of members.
+  const allExpenses = await Expense.find({ ...inMyGroups, deletedAt: null })
+    .select("groupId payers splits createdAt")
+    .lean(); // plain objects are faster, and here can be many bills
+  const allMembers = await Member.find(inMyGroups);
+  const groups = await Group.find({ _id: inMyGroups.groupId }).sort({ updatedAt: -1 });
+
+  return groups.map((group) => {
+    const isHere = (row) => row.groupId.equals(group._id);
+    const expenses = allExpenses.filter(isHere);
+    const members = allMembers.filter(isHere);
+    const balances = getBalances(members, expenses);
+    const addedTimes = expenses.map((expense) => expense.createdAt.getTime());
+    return {
       group,
-      memberCount: await Member.findActive(group._id).countDocuments(),
-    })),
-  );
+      memberCount: members.filter((member) => member.status === "active").length,
+      myBalance: balances[myMembers.find(isHere).id],
+      lastBillAt: addedTimes.length > 0 ? new Date(Math.max(...addedTimes)) : null,
+    };
+  });
 }
 
 module.exports = {
@@ -156,6 +177,7 @@ module.exports = {
   createGroup,
   addMember,
   getMembers,
+  getAllMembers,
   getMyGroups,
   // Also used in join.js and expenses.js:
   lockActiveGroup,
