@@ -34,6 +34,8 @@ function NewGroupForm({ user }) {
   const [nameError, setNameError] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  // One id for this group. Trying again sends the same one, so the group is never made twice.
+  const [requestId] = useState(() => crypto.randomUUID());
   const sending = useRef(false); // changes at once, so a double tap cannot send twice
   const mainForm = useRef(null);
   const nameInput = useRef(null);
@@ -73,7 +75,7 @@ function NewGroupForm({ user }) {
     try {
       const { group } = await api("/groups", {
         method: "POST",
-        body: { name: groupName, myName, people: allPeople },
+        body: { requestId, name: groupName, myName, people: allPeople },
       });
       // The button stays off until the invite page opens.
       router.replace(`/groups/${group.id}/invite?new=1`);

@@ -10,6 +10,8 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
+import { paidText, shareText, treatText } from "@/lib/expenses";
+import { formatTaka } from "@/lib/money";
 import { splitNames } from "@/lib/names";
 import { useLoad } from "@/lib/useLoad";
 
@@ -107,9 +109,25 @@ export default function Group({ groupId }) {
       <BackLink />
       <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
       {!isClosed && (
-        <Link href={`${path}/invite`} className="button button-main mt-6">
-          Invite people
-        </Link>
+        <div className="mt-6 space-y-3">
+          <Link href={`${path}/add`} className="button button-main">
+            Add expense
+          </Link>
+          <Link href={`${path}/invite`} className="button button-second">
+            Invite people
+          </Link>
+        </div>
+      )}
+
+      <h2 className="mt-8 font-display text-2xl font-bold">What we spent</h2>
+      {data.expenses.length === 0 ? (
+        <p className="mt-2">{isClosed ? "No bills." : "No bills yet. Add the first one."}</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-line">
+          {data.expenses.map((expense) => (
+            <BillRow key={expense.id} expense={expense} data={data} />
+          ))}
+        </ul>
       )}
 
       <h2 className="mt-8 font-display text-2xl font-bold">People</h2>
@@ -134,6 +152,26 @@ export default function Group({ groupId }) {
         </div>
       )}
     </main>
+  );
+}
+
+// One bill in the list. `data` has the names of the members.
+function BillRow({ expense, data }) {
+  const { title, amount, payers, splitType } = expense;
+  return (
+    <li className="flex items-start justify-between gap-3 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="leading-snug font-bold wrap-anywhere">{title}</p>
+        <p className="mt-1 text-sm wrap-anywhere">
+          {paidText(expense, data)}
+          {splitType === "treat" && ` · ${treatText(payers, data)}`}
+        </p>
+      </div>
+      <div className="max-w-1/2 shrink-0 text-right">
+        <p className="font-display text-xl leading-snug font-bold">{formatTaka(amount)}</p>
+        <p className="mt-1 text-sm">{shareText(expense, data)}</p>
+      </div>
+    </li>
   );
 }
 

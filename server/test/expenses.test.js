@@ -433,7 +433,7 @@ test("the same requestId twice: one bill, and the second answer has it too", asy
   const requestId = newId();
   const first = await post(group, makeBill(group, { requestId }));
   const before = await snapshot(group);
-  const second = await post(group, makeBill(group, { requestId, title: "Other title" }));
+  const second = await post(group, makeBill(group, { requestId }));
   assert.equal(first.status, 201);
   assert.equal(second.status, 200);
   assert.deepEqual(second.data, first.data);
@@ -442,6 +442,80 @@ test("the same requestId twice: one bill, and the second answer has it too", asy
   // In another group the same requestId is another bill.
   const otherGroup = await makeGroup();
   assert.equal((await post(otherGroup, makeBill(otherGroup, { requestId }))).status, 201);
+});
+
+test("the same requestId with a changed bill: ALREADY_SAVED with the saved bill", async () => {
+  const group = await makeGroup();
+  const { You, Rafi, Sadia } = group.ids;
+  const all = [You, Rafi, Sadia];
+  const message = "This bill was already saved before your last change.";
+  const amount = taka(300);
+
+  // For each split type: the people, and the same people with one change.
+  const splits = {
+    equal: [all.map((memberId) => ({ memberId })), [{ memberId: You }, { memberId: Rafi }]],
+    shares: [
+      all.map((memberId) => ({ memberId, weight: 1 })),
+      all.map((memberId) => ({ memberId, weight: memberId === Rafi ? 2 : 1 })),
+    ],
+    exact: [
+      [{ memberId: You, amount: taka(100) }, { memberId: Rafi, amount: taka(200) }],
+      [{ memberId: You, amount: taka(200) }, { memberId: Rafi, amount: taka(100) }],
+    ],
+    treat: [undefined, undefined],
+  };
+
+  for (const [splitType, [people, otherPeople]] of Object.entries(splits)) {
+    const payers = [{ memberId: You, amount: taka(100) }, { memberId: Rafi, amount: taka(200) }];
+    const bill = makeBill(group, { requestId: newId(), splitType, people, payers });
+    const first = await post(group, bill);
+    assert.equal(first.status, 201, first.text);
+    const before = await snapshot(group);
+
+    // The same bill in another order, and with extra spaces, is still the same.
+    const mixed = { ...bill, title: " Dinner ", payers: [...payers].reverse() };
+    if (people) mixed.people = [...people].reverse();
+    const again = await post(group, mixed);
+    assert.equal(again.status, 200, again.text);
+    assert.deepEqual(again.data, first.data);
+
+    const changes = [
+      { title: "Lunch" },
+      { date: "2026-12-27" },
+      { note: "New" },
+      { payers: [{ memberId: You, amount }] },
+      { payers: [{ memberId: You, amount: taka(200) }, { memberId: Rafi, amount: taka(100) }] },
+      { payers: [{ memberId: Sadia, amount: taka(100) }, { memberId: Rafi, amount: taka(200) }] },
+      splitType === "treat" ? { splitType: "equal", people: splits.equal[0] } : { splitType: "treat" },
+    ];
+    if (otherPeople) changes.push({ people: otherPeople });
+    if (splitType === "equal") changes.push({ amount: taka(400), payers: [{ memberId: You, amount: taka(400) }] });
+    for (const change of changes) {
+      const res = await post(group, { ...bill, ...change });
+      assertError(res, 409, "ALREADY_SAVED", message);
+      assert.deepEqual(res.data.expense, first.data.expense);
+      assert.doesNotMatch(res.text, /requestId|splitSeed/);
+    }
+    assert.equal(await snapshot(group), before);
+  }
+
+  // One more person is also a change, even when everybody in the saved bill is still in it.
+  const bill = makeBill(group, { requestId: newId(), people: splits.equal[1] });
+  assert.equal((await post(group, bill)).status, 201);
+  assertError(await post(group, { ...bill, people: splits.equal[0] }), 409, "ALREADY_SAVED", message);
+});
+
+test("nextSplitSeed is the seed of the next bill, also after a delete", async () => {
+  const group = await makeGroup();
+  const readSeed = async () =>
+    (await call("GET", `/${group.id}`, { cookie: group.cookie })).data.nextSplitSeed;
+  assert.equal(await readSeed(), 0);
+  for (let i = 0; i < 3; i += 1) {
+    const { id } = await add(group);
+    assert.equal((await Expense.findById(id)).splitSeed, i);
+    if (i === 1) await remove(group, id);
+    assert.equal(await readSeed(), i + 1);
+  }
 });
 
 test("the same requestId 20 times at the same time: one bill, one activity", async () => {

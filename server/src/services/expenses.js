@@ -30,6 +30,10 @@ function inMemberOrder(members, people) {
   return rows;
 }
 
+// "equal" is the same as "shares" where everybody has 1.
+const withWeights = ({ splitType, people }) =>
+  people.map(({ memberId, weight }) => ({ memberId, weight: splitType === "equal" ? 1 : weight }));
+
 // Check what the user typed and calculate everybody's share. Used for a new bill and for
 // an edit. The shares come only from here, never from the browser.
 async function makeBill(groupId, input, splitSeed, session) {
@@ -46,11 +50,7 @@ async function makeBill(groupId, input, splitSeed, session) {
     splits = inMemberOrder(members, input.people);
     checkTotal(splits, amount, "SPLIT_WRONG_TOTAL");
   } else {
-    // "equal" is the same as "shares" where everybody has 1.
-    const people = inMemberOrder(members, input.people).map((person) => ({
-      memberId: person.memberId,
-      weight: splitType === "equal" ? 1 : person.weight,
-    }));
+    const people = inMemberOrder(members, withWeights(input));
     // splitAmount gives the people back in the same order, so we can add the weight again.
     splits = splitAmount(amount, people, splitSeed).map((share, i) => ({
       ...share,
@@ -58,6 +58,24 @@ async function makeBill(groupId, input, splitSeed, session) {
     }));
   }
   return { title, date, note, amount, payers, splitType, splits };
+}
+
+// Is the saved bill the same as what the user sends now? We compare what the user typed,
+// not the calculated shares, and the order of the people does not matter.
+function isSameBill(saved, input) {
+  const sameRows = (rows, others, field) =>
+    rows.length === others.length &&
+    rows.every((row) =>
+      others.some((other) => row.memberId.equals(other.memberId) && row[field] === other[field]),
+    );
+
+  const sameFields = ["title", "date", "note", "amount", "splitType"].every(
+    (field) => saved[field] === input[field],
+  );
+  if (!sameFields || !sameRows(saved.payers, input.payers, "amount")) return false;
+  if (input.splitType === "treat") return true; // the shares are what the payers paid
+  if (input.splitType === "exact") return sameRows(saved.splits, input.people, "amount");
+  return sameRows(saved.splits, withWeights(input), "weight");
 }
 
 // The part of a bill that we save in the history.
@@ -106,6 +124,16 @@ function getExpenses(groupId) {
   return Expense.find({ groupId, deletedAt: null }).sort({ date: -1, createdAt: -1, _id: -1 });
 }
 
+// The number of bills in a group, also deleted ones. The next bill gets it as splitSeed. It is
+// different for every bill, so each time another person gets the extra taka.
+const countExpenses = (groupId, session = null) =>
+  Expense.countDocuments({ groupId }).session(session);
+
+// An error that also brings a bill. The controller sends it to the browser.
+function billError(code, message, expense) {
+  return Object.assign(new RuleError(409, code, message), { expense });
+}
+
 // All changes below work the same way. In one transaction:
 // 1. find out if there is something to do, 2. lock the group, 3. save the bill and the history.
 // If another request changes the group between 1 and 2, MongoDB runs the function again
@@ -115,12 +143,14 @@ function getExpenses(groupId) {
 function addExpense(group, actor, { requestId, ...input }) {
   return mongoose.connection.transaction(async (session) => {
     const saved = await Expense.findOne({ groupId: group._id, requestId }).session(session);
-    if (saved) return { expense: saved, isNew: false };
+    if (saved && isSameBill(saved, input)) return { expense: saved, isNew: false };
+    if (saved) {
+      const message = "This bill was already saved before your last change.";
+      throw billError("ALREADY_SAVED", message, saved);
+    }
 
     await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
-    // The number of older bills, also deleted ones. It is different for every bill, so
-    // each time another person gets the extra taka.
-    const splitSeed = await Expense.countDocuments({ groupId: group._id }).session(session);
+    const splitSeed = await countExpenses(group._id, session);
     const expense = new Expense({
       ...(await makeBill(group._id, input, splitSeed, session)),
       groupId: group._id,
@@ -142,13 +172,8 @@ function editExpense(group, actor, expenseId, { version, ...input }) {
     await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
 
     if (expense.version !== version) {
-      const conflict = new RuleError(
-        409,
-        "EDIT_CONFLICT",
-        "Someone else changed this bill. Here is the newest version.",
-      );
-      conflict.expense = expense; // the controller sends it to the browser
-      throw conflict;
+      const message = "Someone else changed this bill. Here is the newest version.";
+      throw billError("EDIT_CONFLICT", message, expense);
     }
 
     const before = toHistory(expense);
@@ -209,6 +234,7 @@ function saveExpenseActivity(type, actor, expense, change, session) {
 module.exports = {
   canEdit,
   getExpenses,
+  countExpenses,
   addExpense,
   editExpense,
   deleteExpense,

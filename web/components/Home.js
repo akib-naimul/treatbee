@@ -1,13 +1,18 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
+import { useEffect } from "react";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
+import { removeOldDrafts } from "@/lib/draft";
 import { firstLetter } from "@/lib/names";
 import { useLoad } from "@/lib/useLoad";
 
 export default function Home() {
   const { data, error, tryAgain } = useLoad("/auth/me");
+
+  // An unsaved bill must not stay on this phone for more than 7 days.
+  useEffect(() => removeOldDrafts(), []);
 
   if (data?.user) return <SignedInHome user={data.user} />;
 

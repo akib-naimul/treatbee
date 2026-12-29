@@ -77,12 +77,23 @@ const editInput = z
 const forMe = (req, expense) =>
   toPublicExpense(expense, canEdit(req.group, req.member, expense));
 
+// Some errors also bring the saved bill, so the page can show it. Other errors go on.
+function sendBillError(req, res, error) {
+  if (!error.expense) throw error;
+  const { status, code, message, expense } = error;
+  res.status(status).json({ error: { code, message }, expense: forMe(req, expense) });
+}
+
 async function postExpense(req, res) {
   const input = addInput.safeParse(req.body);
   if (!input.success) return sendInputError(res, input);
 
-  const { expense, isNew } = await addExpense(req.group, req.member, input.data);
-  res.status(isNew ? 201 : 200).json({ expense: forMe(req, expense) });
+  try {
+    const { expense, isNew } = await addExpense(req.group, req.member, input.data);
+    res.status(isNew ? 201 : 200).json({ expense: forMe(req, expense) });
+  } catch (error) {
+    sendBillError(req, res, error); // ALREADY_SAVED
+  }
 }
 
 async function patchExpense(req, res) {
@@ -94,10 +105,7 @@ async function patchExpense(req, res) {
     const expense = await editExpense(req.group, req.member, expenseId, input.data);
     res.json({ expense: forMe(req, expense) });
   } catch (error) {
-    if (error.code !== "EDIT_CONFLICT") throw error;
-    // Send the newest bill too, so the page can show what the other person changed.
-    const { code, message, expense } = error;
-    res.status(409).json({ error: { code, message }, expense: forMe(req, expense) });
+    sendBillError(req, res, error); // EDIT_CONFLICT
   }
 }
 
