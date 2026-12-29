@@ -29,6 +29,9 @@ export function shortDate(date) {
   return `${Number(day)} ${MONTHS[month - 1]}${year === thisYear ? "" : ` ${year}`}`;
 }
 
+// The day of a moment from the server, on this phone: "today", "yesterday" or "25 Dec".
+export const momentDay = (moment) => dayName(toDayText(new Date(moment)));
+
 // When something happened, in the time of this phone: "25 Dec, 9:52 pm".
 // `moment` is the time from the server, like "2026-12-25T15:52:00.000Z".
 export function timeText(moment) {

@@ -29,6 +29,7 @@ memberSchema.index(
 );
 
 memberSchema.index({ userId: 1 }); // to find all groups of one user
+memberSchema.index({ groupId: 1 }); // to find everybody in a group, also people who left
 
 // The active members of one group. MongoDB can use the name index only if the
 // search has the same collation. Without it, it would read every member we have.

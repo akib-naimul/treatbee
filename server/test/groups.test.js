@@ -63,6 +63,9 @@ function breakActivity(t) {
 
 // ---------- Making and reading ----------
 
+// The answer of GET /groups for a user without groups.
+const NO_GROUPS = { youGet: 0, youOwe: 0, groups: [] };
+
 test("make a group and read it back", async () => {
   const { user, cookie } = await signInTestUser();
   const made = await makeGroup(cookie, { name: "  Cox's   Bazar ", people: [" Rafi ", "Sadia"] });
@@ -109,10 +112,13 @@ test("the list shows my groups, newest change first", async () => {
 
   const res = await call("GET", "", { cookie });
   assert.equal(res.status, 200);
+  const noBills = { status: "active", myBalance: 0, lastBillAt: null };
   assert.deepEqual(res.data, {
+    youGet: 0,
+    youOwe: 0,
     groups: [
-      { id: first.id, name: "First", status: "active", memberCount: 4 },
-      { id: second.id, name: "Second", status: "active", memberCount: 1 },
+      { id: first.id, name: "First", memberCount: 4, ...noBills },
+      { id: second.id, name: "Second", memberCount: 1, ...noBills },
     ],
   });
 });
@@ -193,7 +199,7 @@ test("another user gets the same 404 as for a group that does not exist", async 
     assert.equal(res.text, answers[0].text); // exactly the same answer
   }
 
-  assert.deepEqual((await call("GET", "", { cookie: stranger.cookie })).data, { groups: [] });
+  assert.deepEqual((await call("GET", "", { cookie: stranger.cookie })).data, NO_GROUPS);
   assert.deepEqual(await snapshot(id), before);
 });
 
@@ -204,7 +210,7 @@ test("a member who left cannot see the group", async () => {
 
   assertError(await readGroup(cookie, id), 404, "GROUP_NOT_FOUND");
   assertError(await addName(cookie, id, "Tanvir"), 404, "GROUP_NOT_FOUND");
-  assert.deepEqual((await call("GET", "", { cookie })).data, { groups: [] });
+  assert.deepEqual((await call("GET", "", { cookie })).data, NO_GROUPS);
 });
 
 // ---------- The same name twice ----------
@@ -224,7 +230,7 @@ for (const [name, changes, taken] of sameNames) {
       res.data.error.message,
       `${taken} is already in this group. Try a small change, like ${taken} K.`,
     );
-    assert.deepEqual((await call("GET", "", { cookie })).data, { groups: [] });
+    assert.deepEqual((await call("GET", "", { cookie })).data, NO_GROUPS);
   });
 }
 

@@ -1,5 +1,12 @@
 const { z } = require("zod");
-const { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups } = require("../services/groups");
+const {
+  MAX_PEOPLE,
+  createGroup,
+  addMember,
+  getAllMembers,
+  getMyGroups,
+} = require("../services/groups");
+const { getBalances } = require("../services/balances");
 const { resetLink, disconnectMember } = require("../services/join");
 const {
   canEdit,
@@ -38,16 +45,22 @@ const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
 async function readGroup(group, me) {
-  const [members, expenses, deletedExpenses, nextSplitSeed] = await Promise.all([
-    getMembers(group._id),
+  const [expenses, deletedExpenses, nextSplitSeed] = await Promise.all([
     getExpenses(group._id),
     getDeletedExpenses(group._id),
     countExpenses(group._id),
   ]);
+  // After the bills: then everybody who is on a bill is also in this list.
+  const allMembers = await getAllMembers(group._id);
+  const balances = getBalances(allMembers, expenses);
+
   return {
     group: toPublicGroup(group),
     myMemberId: me.id,
-    members: members.map(toPublicMember),
+    members: allMembers.filter((member) => member.status === "active").map(toPublicMember),
+    // Also people who left, because their balance can still be open.
+    balances: allMembers.map(({ id }) => ({ memberId: id, amount: balances[id] })),
+    totalSpent: expenses.reduce((sum, expense) => sum + expense.amount, 0),
     expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
     deletedExpenses: deletedExpenses.map(({ id, title, amount, deletedAt }) => ({
       id,
@@ -71,12 +84,19 @@ async function postGroup(req, res) {
 
 async function listGroups(req, res) {
   const groups = await getMyGroups(req.user);
+  const sum = (amounts) => amounts.reduce((total, amount) => total + amount, 0);
+  const balances = groups.map((one) => one.myBalance);
   res.json({
-    groups: groups.map(({ group, memberCount }) => ({
+    // Two separate sums. Getting money in one group does not pay what I owe in another.
+    youGet: sum(balances.filter((amount) => amount > 0)),
+    youOwe: -sum(balances.filter((amount) => amount < 0)), // sent as an amount above 0
+    groups: groups.map(({ group, memberCount, myBalance, lastBillAt }) => ({
       id: group.id,
       name: group.name,
       status: group.status,
       memberCount,
+      myBalance,
+      lastBillAt,
     })),
   });
 }
