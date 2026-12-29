@@ -10,28 +10,27 @@ const {
   restoreExpense,
 } = require("../services/expenses");
 const { getMembers } = require("../services/groups");
-const formatTaka = require("../lib/formatTaka");
-const { text, requestId, sendInputError } = require("../lib/input");
+const {
+  text,
+  requestId,
+  amount,
+  memberId,
+  plainDate,
+  note,
+  sendInputError,
+} = require("../lib/input");
 const { toPublicExpense, toPublicHistory } = require("../lib/publicExpense");
 const { toPublicGroup } = require("../lib/publicGroup");
 const { toPublicMember } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
 
-const MAX_AMOUNT = 1000000000; // poisha. This is 1 crore taka.
 const MAX_PEOPLE = 50;
-
-const amount = z
-  .int("Please enter an amount.")
-  .min(1, "The amount must be more than 0.")
-  .max(MAX_AMOUNT, `The amount can be at most ${formatTaka(MAX_AMOUNT)}.`);
 
 const weight = z
   .int("Please enter the number of shares.")
   .min(1, "A person needs at least 1 share.")
   .max(100, "A person can have at most 100 shares.");
-
-const memberId = z.string("Please choose people from the group.");
 
 // A list of 1 to 50 people, and nobody can be in it twice.
 const peopleList = (fields, emptyMessage) =>
@@ -48,12 +47,8 @@ const splitPeople = (fields) => peopleList(fields, "Please choose who shares thi
 
 const billFields = z.object({
   title: text(60, "Please enter a title.", "The title can have at most 60 characters."),
-  date: z.iso.date("Please choose a real date."),
-  note: z
-    .string("The note must be text.")
-    .trim()
-    .max(200, "The note can have at most 200 characters.")
-    .default(""),
+  date: plainDate,
+  note,
   amount,
   payers: peopleList({ memberId, amount }, "Please choose who paid."),
 });

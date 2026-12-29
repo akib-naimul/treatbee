@@ -3,7 +3,9 @@ const Group = require("../models/Group");
 const Member = require("../models/Member");
 const Activity = require("../models/Activity");
 const Expense = require("../models/Expense");
+const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
+const { canConfirm } = require("../lib/paymentRules");
 const { getBalances } = require("./balances");
 const { replaceEmailName } = require("./users");
 
@@ -143,29 +145,35 @@ function getAllMembers(groupId) {
   return Member.find({ groupId }).sort({ _id: 1 });
 }
 
-// My groups, newest change first, each with my balance.
+// My groups, newest change first, each with my balance and the payments that wait for me.
 async function getMyGroups(user) {
   const myMembers = await Member.find({ userId: user._id, status: "active" });
   const inMyGroups = { groupId: { $in: myMembers.map((member) => member.groupId) } };
 
-  // One query for all groups, not one for each group. The members come after the bills:
-  // then everybody who is on a bill is also in the list of members.
+  // One query for all groups, not one for each group. The members come after the bills
+  // and payments: then everybody who is in one of them is also in the list of members.
   const allExpenses = await Expense.find({ ...inMyGroups, deletedAt: null })
     .select("groupId payers splits createdAt")
     .lean(); // plain objects are faster, and here can be many bills
+  const allPayments = await Settlement.find(inMyGroups)
+    .select("groupId from to amount status")
+    .lean();
   const allMembers = await Member.find(inMyGroups);
   const groups = await Group.find({ _id: inMyGroups.groupId }).sort({ updatedAt: -1 });
 
   return groups.map((group) => {
     const isHere = (row) => row.groupId.equals(group._id);
     const expenses = allExpenses.filter(isHere);
+    const payments = allPayments.filter(isHere);
     const members = allMembers.filter(isHere);
-    const balances = getBalances(members, expenses);
+    const me = myMembers.find(isHere);
+    const balances = getBalances(members, expenses, payments);
     const addedTimes = expenses.map((expense) => expense.createdAt.getTime());
     return {
       group,
       memberCount: members.filter((member) => member.status === "active").length,
-      myBalance: balances[myMembers.find(isHere).id],
+      myBalance: balances[me.id],
+      toConfirm: payments.filter((payment) => canConfirm(group, me, payment)).length,
       lastBillAt: addedTimes.length > 0 ? new Date(Math.max(...addedTimes)) : null,
     };
   });
@@ -179,7 +187,7 @@ module.exports = {
   getMembers,
   getAllMembers,
   getMyGroups,
-  // Also used in join.js and expenses.js:
+  // Also used in join.js, expenses.js and payments.js:
   lockActiveGroup,
   saveNewMember,
   saveActivity,
