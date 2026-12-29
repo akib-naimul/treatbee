@@ -1,6 +1,6 @@
-// The "Add expense" form without the screen: what is typed, what it means, and what is wrong.
+// The form of a bill without the screen: what is typed, what it means, and what is wrong.
 import { dayText } from "@/lib/dates";
-import { MAX_AMOUNT, formatTaka, parseTaka, splitAmount } from "@/lib/money";
+import { MAX_AMOUNT, amountText, formatTaka, parseTaka, splitAmount } from "@/lib/money";
 
 export const MANY = "many"; // the payer when "More than one" is picked
 export const MAX_WEIGHT = 100;
@@ -20,6 +20,33 @@ export function emptyForm() {
     isTreat: false,
     date: dayText(),
     note: "",
+  };
+}
+
+// The same form, filled in from a saved bill. People who are not in the bill stay out of it
+// in every split type, also people who joined the group later.
+export function formOf(expense, members) {
+  const { amount, title, payers, splitType, splits, date, note } = expense;
+  const splitOf = (id) => splits.find((row) => row.memberId === id);
+  // [{ memberId, amount }] -> { member id: "1250" }
+  const typedAmounts = (rows) =>
+    Object.fromEntries(rows.map((row) => [row.memberId, amountText(row.amount)]));
+
+  return {
+    amount: amountText(amount),
+    title,
+    payer: payers.length === 1 ? payers[0].memberId : MANY,
+    paid: typedAmounts(payers),
+    splitType: splitType === "treat" ? "equal" : splitType,
+    leftOut: members.map(({ id }) => id).filter((id) => !splitOf(id)),
+    // A person who is in the bill without a number (exact, treat) gets 1.
+    weights: Object.fromEntries(
+      members.map(({ id }) => [id, splitOf(id) ? (splitOf(id).weight ?? 1) : 0]),
+    ),
+    exact: typedAmounts(splits),
+    isTreat: splitType === "treat",
+    date,
+    note,
   };
 }
 
@@ -54,9 +81,9 @@ function readAmounts(members, texts) {
   return { rows, wrongId };
 }
 
-// Turn the typed form into a bill. `data` is the answer of GET /groups/:id.
+// Turn the typed form into a bill. `splitSeed` decides who gets the extra taka.
 // People in the form who are not in the group any more are never read.
-export function readForm(form, { members, myMemberId, nextSplitSeed }) {
+export function readForm(form, { members, myMemberId }, splitSeed) {
   const total = parseTaka(form.amount); // null if it is not an amount
   const hasTotal = total > 0 && total <= MAX_AMOUNT;
 
@@ -81,7 +108,7 @@ export function readForm(form, { members, myMemberId, nextSplitSeed }) {
 
   // The shares to show. The server calculates them again with the same code.
   const canSplit = hasTotal && form.splitType !== "exact" && people.length > 0;
-  const shares = canSplit ? splitAmount(total, people, nextSplitSeed) : [];
+  const shares = canSplit ? splitAmount(total, people, splitSeed) : [];
 
   return { total, hasTotal, payer, payers, people, shares, paid, exact };
 }

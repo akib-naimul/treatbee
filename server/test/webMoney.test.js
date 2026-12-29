@@ -83,9 +83,16 @@ test("parseTaka gives null for everything else", () => {
   for (const text of bad) assert.equal(web.parseTaka(text), null, text);
 });
 
-test("parseTaka reads back what formatTaka writes", () => {
+test("parseTaka reads back what formatTaka and amountText write", () => {
   for (let i = 0; i < 1000; i += 1) {
     const amount = randomAmount();
     assert.equal(web.parseTaka(web.formatTaka(amount).slice(1)), amount);
+    assert.equal(web.parseTaka(web.amountText(amount)), amount);
+  }
+});
+
+test("amountText: the text for an amount input", () => {
+  for (const [amount, text] of [[125000, "1250"], [1050, "10.50"], [1005, "10.05"], [1, "0.01"], [1000000000, "10000000"]]) {
+    assert.equal(web.amountText(amount), text);
   }
 });

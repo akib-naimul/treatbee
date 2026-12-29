@@ -1,9 +1,15 @@
 const { z } = require("zod");
 const { MAX_PEOPLE, createGroup, addMember, getMembers, getMyGroups } = require("../services/groups");
 const { resetLink, disconnectMember } = require("../services/join");
-const { canEdit, getExpenses, countExpenses } = require("../services/expenses");
+const {
+  canEdit,
+  getExpenses,
+  getDeletedExpenses,
+  countExpenses,
+} = require("../services/expenses");
 const { text, myName, requestId, sendInputError } = require("../lib/input");
 const { toPublicExpense } = require("../lib/publicExpense");
+const { toPublicGroup } = require("../lib/publicGroup");
 const { toPublicMember } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
@@ -32,22 +38,23 @@ const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
 async function readGroup(group, me) {
-  const [members, expenses, nextSplitSeed] = await Promise.all([
+  const [members, expenses, deletedExpenses, nextSplitSeed] = await Promise.all([
     getMembers(group._id),
     getExpenses(group._id),
+    getDeletedExpenses(group._id),
     countExpenses(group._id),
   ]);
   return {
-    group: {
-      id: group.id,
-      name: group.name,
-      status: group.status,
-      version: group.version,
-      ownerMemberId: group.ownerMemberId,
-    },
+    group: toPublicGroup(group),
     myMemberId: me.id,
     members: members.map(toPublicMember),
     expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
+    deletedExpenses: deletedExpenses.map(({ id, title, amount, deletedAt }) => ({
+      id,
+      title,
+      amount,
+      deletedAt,
+    })),
     nextSplitSeed, // the page needs it to show the same shares as the server
   };
 }

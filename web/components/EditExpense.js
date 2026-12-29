@@ -1,0 +1,87 @@
+"use client"; // this part runs in the browser
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import BackLink from "@/components/BackLink";
+import ExpenseForm from "@/components/ExpenseForm";
+import ExpenseNotFound from "@/components/ExpenseNotFound";
+import FormMessage from "@/components/FormMessage";
+import GroupNotFound from "@/components/GroupNotFound";
+import LoadStatus from "@/components/LoadStatus";
+import { api } from "@/lib/api";
+import { formOf } from "@/lib/expenseForm";
+import { useLoad } from "@/lib/useLoad";
+
+// Why I cannot edit this bill. The keys are the error codes of the server.
+const REASONS = {
+  EXPENSE_NOT_FOUND: "This bill is deleted, so nobody can edit it.",
+  GROUP_CLOSED: "This group is closed, so nobody can edit its bills.",
+  NOT_ALLOWED:
+    "Only the person who added or paid this bill, or who started the group, can edit it.",
+};
+
+export default function EditExpense({ groupId, expenseId }) {
+  const router = useRouter();
+  const groupPath = `/groups/${encodeURIComponent(groupId)}`;
+  const path = `${groupPath}/expenses/${encodeURIComponent(expenseId)}`;
+  // No quiet refresh here. We send the version that was there when the page opened, so the
+  // server can see if somebody else changed the bill after that.
+  const { data, error, tryAgain } = useLoad(path);
+  const [stopped, setStopped] = useState(null); // the error that ends this edit
+
+  if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
+  if (error?.code === "EXPENSE_NOT_FOUND") return <ExpenseNotFound path={groupPath} />;
+
+  async function save(bill) {
+    try {
+      const { version } = data.expense;
+      await api(path, { method: "PATCH", body: { version, ...bill } });
+      router.replace(path);
+    } catch (problem) {
+      const isTheEnd = problem.code === "EDIT_CONFLICT" || problem.code in REASONS;
+      if (!isTheEnd) throw problem; // the form shows it, and I can try again
+      setStopped(problem);
+    }
+  }
+
+  function content() {
+    if (!data) return <LoadStatus error={error} tryAgain={tryAgain} />;
+
+    if (stopped?.code === "EDIT_CONFLICT") {
+      return (
+        <FormMessage
+          message={stopped.message}
+          text="Your changes are not saved."
+          href={path}
+          linkText="See the newest version"
+        />
+      );
+    }
+
+    const { group, members, expense } = data;
+    let reason = stopped?.code;
+    if (expense.deletedAt) reason = "EXPENSE_NOT_FOUND";
+    else if (group.status === "closed") reason = "GROUP_CLOSED";
+    else if (!expense.canEdit) reason = "NOT_ALLOWED";
+    if (reason) {
+      return <FormMessage message={REASONS[reason]} href={path} linkText="Go to the bill" />;
+    }
+
+    return (
+      <ExpenseForm
+        data={data}
+        splitSeed={expense.splitSeed}
+        firstForm={formOf(expense, members)}
+        onSave={save}
+      />
+    );
+  }
+
+  return (
+    <main className="page pt-6">
+      <BackLink href={path} text="Back to the bill" />
+      <h1 className="page-title mt-4">Edit expense</h1>
+      <div className="mt-6">{content()}</div>
+    </main>
+  );
+}
