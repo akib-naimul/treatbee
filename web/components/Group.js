@@ -64,6 +64,9 @@ export default function Group({ groupId }) {
             <>
               <MyBalance data={data} />
               <BalanceLists data={data} />
+              <Link href={`${path}/numbers`} className="text-link mt-4">
+                All numbers
+              </Link>
             </>
           )}
 

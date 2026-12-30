@@ -11,7 +11,7 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import Message from "@/components/Message";
 import PayCircles from "@/components/PayCircles";
-import ShowAllButton from "@/components/ShowAllButton";
+import PaymentList, { PaymentRow } from "@/components/PaymentList";
 import { api } from "@/lib/api";
 import { nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
@@ -19,16 +19,12 @@ import { mayRecord } from "@/lib/paymentForm";
 import {
   buzzText,
   findNotArrived,
-  howAndWhenText,
   paidWhomText,
   payText,
   questionWithAmount,
-  waitingText,
 } from "@/lib/payments";
 import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
 import { useInviteLink, useLoad } from "@/lib/useLoad";
-
-const FIRST_ROWS = 5; // a longer list of past payments has a button to show the rest
 
 export default function SettleUp({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
@@ -157,8 +153,7 @@ export default function SettleUp({ groupId }) {
                   key={payment.id}
                   payment={payment}
                   data={data}
-                  href={paymentPage(payment)}
-                  status={waitingText(payment, data)}
+                  path={path}
                 >
                   {payment.canCancel && (
                     <TakeBack payment={payment} data={data} onTakeBack={() => takeBack(payment)} />
@@ -178,7 +173,19 @@ export default function SettleUp({ groupId }) {
           <p className="mt-4">Pay in cash, bKash, Nagad, card or bank. Then record it here.</p>
         )}
 
-        {past.length > 0 && <PastPayments payments={past} data={data} paymentPage={paymentPage} />}
+        {past.length > 0 && (
+          <>
+            <h2 className="mt-8 font-display text-2xl font-bold">Past payments</h2>
+            <PaymentList payments={past} data={data} path={path} />
+          </>
+        )}
+
+        {/* Not in a new group: there are no amounts yet. */}
+        {(data.expenses.length > 0 || data.payments.length > 0) && (
+          <Link href={`${path}/numbers`} className="text-link mt-6">
+            Why these amounts?
+          </Link>
+        )}
       </div>
     </main>
   );
@@ -312,28 +319,6 @@ function NotArrived({ payment, data, href }) {
   );
 }
 
-// One payment in a list. The whole row is a link to its page. `children` stands below the link,
-// so a button there works on its own.
-function PaymentRow({ payment, data, href, status, children }) {
-  return (
-    <li>
-      <Link href={href} className="row-link block py-3">
-        <div className="flex items-start justify-between gap-3">
-          <p className="row-title min-w-0 flex-1 leading-snug font-bold wrap-anywhere">
-            {paidWhomText(payment, data)}
-          </p>
-          <p className="shrink-0 font-display text-xl leading-snug font-bold">
-            {formatTaka(payment.amount)}
-          </p>
-        </div>
-        <p className="mt-1 text-sm">{howAndWhenText(payment)}</p>
-        <p className="mt-1 text-sm wrap-anywhere">{status}</p>
-      </Link>
-      {children}
-    </li>
-  );
-}
-
 function TakeBack({ payment, data, onTakeBack }) {
   const what = `${paidWhomText(payment, data)} ${formatTaka(payment.amount)}`;
   return (
@@ -346,29 +331,5 @@ function TakeBack({ payment, data, onTakeBack }) {
       confirmText="Take it back"
       onConfirm={onTakeBack}
     />
-  );
-}
-
-// Confirmed and rejected payments, the newest first. That is the order of the server.
-function PastPayments({ payments, data, paymentPage }) {
-  const [showAll, setShowAll] = useState(false);
-  const isLong = payments.length > FIRST_ROWS;
-
-  return (
-    <>
-      <h2 className="mt-8 font-display text-2xl font-bold">Past payments</h2>
-      <ul role="list" className="mt-2 divide-y divide-line">
-        {(showAll ? payments : payments.slice(0, FIRST_ROWS)).map((payment) => (
-          <PaymentRow
-            key={payment.id}
-            payment={payment}
-            data={data}
-            href={paymentPage(payment)}
-            status={payment.status === "confirmed" ? "Confirmed" : `${nameOf(payment.to, data)} said no`}
-          />
-        ))}
-      </ul>
-      {isLong && <ShowAllButton count={payments.length} showAll={showAll} onChange={setShowAll} />}
-    </>
   );
 }

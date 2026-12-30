@@ -6,15 +6,24 @@ export const MAX_AMOUNT = 1000000000; // poisha. This is 1 crore taka, the same 
 
 const BANGLA_DIGITS = "০১২৩৪৫৬৭৮৯";
 
-// Poisha to text: 125000 -> "৳1,250", 1050 -> "৳10.50".
+// Poisha to text without the sign: 125000 -> "1,250", 1050 -> "10.50".
 // The decimals are only for reading. We never calculate with them.
-export function formatTaka(amount) {
+export function formatNumber(amount) {
   const decimals = amount % 100 === 0 ? 0 : 2;
   const number = new Intl.NumberFormat("en-IN", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return `${TAKA_SIGN}${number.format(amount / 100)}`;
+  return number.format(amount / 100);
+}
+
+// Poisha to text: 125000 -> "৳1,250", 1050 -> "৳10.50".
+export const formatTaka = (amount) => `${TAKA_SIGN}${formatNumber(amount)}`;
+
+// With + or a real minus sign, which is longer than "-": "+1,270", "−470". 0 has no sign.
+export function signedNumber(amount) {
+  if (amount === 0) return "0";
+  return (amount > 0 ? "+" : "−") + formatNumber(Math.abs(amount));
 }
 
 // Text to whole poisha: "1,250" -> 125000, "10.5" -> 1050, "১২৫০" -> 125000.
