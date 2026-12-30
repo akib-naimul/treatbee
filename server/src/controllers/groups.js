@@ -4,6 +4,7 @@ const {
   createGroup,
   addMember,
   getAllMembers,
+  findMyMembers,
   getMyGroups,
 } = require("../services/groups");
 const { getBalances, getIsAllSquare } = require("../services/balances");
@@ -15,6 +16,7 @@ const {
   countExpenses,
 } = require("../services/expenses");
 const { getPayments } = require("../services/payments");
+const { getLastNewsAt } = require("../services/activity");
 const { text, myName, requestId, sendInputError } = require("../lib/input");
 const { suggestPayments } = require("../lib/money");
 const { canConfirm, canCancel } = require("../lib/paymentRules");
@@ -97,13 +99,15 @@ async function postGroup(req, res) {
 }
 
 async function listGroups(req, res) {
-  const groups = await getMyGroups(req.user);
+  const myMembers = await findMyMembers(req.user);
+  const [groups, lastNewsAt] = await Promise.all([getMyGroups(myMembers), getLastNewsAt(myMembers)]);
   const sum = (amounts) => amounts.reduce((total, amount) => total + amount, 0);
   const balances = groups.map((one) => one.myBalance);
   res.json({
     // Two separate sums. Getting money in one group does not pay what I owe in another.
     youGet: sum(balances.filter((amount) => amount > 0)),
     youOwe: -sum(balances.filter((amount) => amount < 0)), // sent as an amount above 0
+    lastNewsAt, // when somebody else did something for the last time, or null
     groups: groups.map(({ group, memberCount, myBalance, toConfirm, lastBillAt }) => ({
       id: group.id,
       name: group.name,

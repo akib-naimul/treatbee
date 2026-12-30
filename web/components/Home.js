@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import BottomBar from "@/components/BottomBar";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
+import NewsDot from "@/components/NewsDot";
+import { addPath } from "@/lib/addPath";
 import { lastAnswer } from "@/lib/answers";
 import { api } from "@/lib/api";
 import { momentDay } from "@/lib/dates";
 import { removeOldDrafts } from "@/lib/draft";
 import { formatTaka } from "@/lib/money";
 import { firstLetter } from "@/lib/names";
+import { isNews } from "@/lib/seenTime";
 import { useLoad } from "@/lib/useLoad";
 
 export default function Home() {
@@ -57,19 +61,27 @@ function SignedInHome({ user }) {
   // Fresh numbers when I come back to the page.
   const { data, error, tryAgain } = useLoad("/groups", { refresh: true });
   const isEmpty = data?.groups.length === 0;
+  const hasNews = isNews(data?.lastNewsAt); // somebody did something after my last visit there
 
   return (
-    <>
+    <div className="page-with-bar">
       <header className="bg-sun">
         <div className="page-width page-wide flex items-center justify-between py-5">
           <Logo />
-          <Link
-            href="/profile"
-            aria-label="Your profile"
-            className="flex size-11 items-center justify-center rounded-full bg-ink font-bold text-ground pointer-fine:hover:bg-ground pointer-fine:hover:text-ink"
-          >
-            {firstLetter(user.name)}
-          </Link>
+          <div className="flex items-center gap-6">
+            {/* On smaller screens this link is in the bottom bar. */}
+            <Link href="/activity" className="text-link max-lg:hidden">
+              Activity
+              {hasNews && <NewsDot className="ml-1.5" />}
+            </Link>
+            <Link
+              href="/profile"
+              aria-label="Your profile"
+              className="flex size-11 items-center justify-center rounded-full bg-ink font-bold text-ground pointer-fine:hover:bg-ground pointer-fine:hover:text-ink"
+            >
+              {firstLetter(user.name)}
+            </Link>
+          </div>
         </div>
         {data && !isEmpty && (
           <div className="page-width page-wide grid grid-cols-2 gap-4 pb-6 lg:gap-x-16">
@@ -104,7 +116,9 @@ function SignedInHome({ user }) {
           {data && !isEmpty && <GroupList groups={data.groups} />}
         </div>
       </main>
-    </>
+
+      <BottomBar page="home" plusHref={addPath(data?.groups)} hasNews={hasNews} />
+    </div>
   );
 }
 

@@ -37,6 +37,11 @@
     padding-top: env(safe-area-inset-top); /* the notch. In a normal browser this is 0. */
   }
 
+  /* When the keyboard goes to a link behind the bottom bar, the page scrolls until it is above it. */
+  html:has(.bottom-bar) {
+    @apply max-lg:scroll-pb-28;
+  }
+
   /* A clear outline for people who use the keyboard. */
   :focus-visible {
     outline: 3px solid var(--color-ink);
@@ -90,6 +95,23 @@
     }
   }
 
+  /* Around a page with the bottom bar. It is at least as high as the screen, so the bar is always
+     at the bottom. The bar has its own place below the page ("sticky"), so it never hides the
+     last content. */
+  .page-with-bar {
+    @apply max-lg:flex max-lg:min-h-[calc(100dvh-env(safe-area-inset-top))] max-lg:flex-col;
+  }
+
+  .bottom-bar {
+    @apply sticky bottom-0 mt-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-t-[1.5px] border-ink bg-ground py-1.5 lg:hidden;
+    /* With very big letters in the settings of a phone, the three parts still fit. */
+    font-size: min(1em, 5.5vw);
+    /* The home bar of an iPhone, and the notch of a phone on its side. */
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
   /* Two columns on a laptop. On smaller screens everything stays below each other. */
   .columns-laptop {
     @apply lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-16;
@@ -115,6 +137,11 @@
 
   .button-second {
     @apply bg-ground text-ink;
+  }
+
+  /* The main button below 1024px. On a laptop another button is the main one. */
+  .button-main-phone {
+    @apply bg-ground text-ink max-lg:bg-ink max-lg:text-ground;
   }
 
   /* The yellow "Add" button. It stands next to an input, so it has the same height. */

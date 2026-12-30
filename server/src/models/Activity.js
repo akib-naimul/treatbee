@@ -14,5 +14,6 @@ const activitySchema = new mongoose.Schema(
 );
 
 activitySchema.index({ groupId: 1, createdAt: 1 });
+activitySchema.index({ groupId: 1, _id: -1 }); // for the page "Activity": the newest lines first
 
 module.exports = mongoose.model("Activity", activitySchema);

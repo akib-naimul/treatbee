@@ -32,11 +32,14 @@ export function shortDate(date) {
 // The day of a moment from the server, on this phone: "today", "yesterday" or "25 Dec".
 export const momentDay = (moment) => dayName(toDayText(new Date(moment)));
 
-// When something happened, in the time of this phone: "25 Dec, 9:52 pm".
+// The time of a moment, in the time of this phone: "9:52 pm".
 // `moment` is the time from the server, like "2026-12-25T15:52:00.000Z".
-export function timeText(moment) {
+export function clockText(moment) {
   const time = new Date(moment);
   const hours = time.getHours();
-  const clock = `${hours % 12 || 12}:${twoDigits(time.getMinutes())} ${hours < 12 ? "am" : "pm"}`;
-  return `${shortDate(toDayText(time))}, ${clock}`;
+  return `${hours % 12 || 12}:${twoDigits(time.getMinutes())} ${hours < 12 ? "am" : "pm"}`;
 }
+
+// The same with the day: "25 Dec, 9:52 pm".
+export const timeText = (moment) =>
+  `${shortDate(toDayText(new Date(moment)))}, ${clockText(moment)}`;

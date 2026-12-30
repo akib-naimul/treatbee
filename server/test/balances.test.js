@@ -247,7 +247,8 @@ test("nobody sees the balance of a group they are not in", async () => {
 
   // I am out of the group: it is not in my list and not in my sums any more.
   await Member.updateOne({ _id: group.ids.You }, { status: "left" });
-  assert.deepEqual(await readAll(group.cookie), { youGet: 0, youOwe: 0, groups: [] });
+  const nothing = { youGet: 0, youOwe: 0, lastNewsAt: null, groups: [] };
+  assert.deepEqual(await readAll(group.cookie), nothing);
 });
 
 test("Home asks for the bills of all groups with one query", async (t) => {

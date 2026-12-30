@@ -4,6 +4,7 @@ import Link from "next/link";
 import AnswerBox from "@/components/AnswerBox";
 import BackLink from "@/components/BackLink";
 import BalanceLists from "@/components/BalanceLists";
+import BottomBar from "@/components/BottomBar";
 import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import MyBalance from "@/components/MyBalance";
@@ -22,12 +23,15 @@ export default function Group({ groupId }) {
 
   if (!data) {
     return (
-      <main className="page page-wide pt-6">
-        <BackLink />
-        <div className="mt-4">
-          <LoadStatus error={error} tryAgain={tryAgain} />
-        </div>
-      </main>
+      <div className="page-with-bar">
+        <main className="page page-wide pt-6">
+          <BackLink />
+          <div className="mt-4">
+            <LoadStatus error={error} tryAgain={tryAgain} />
+          </div>
+        </main>
+        <BottomBar />
+      </div>
     );
   }
 
@@ -40,6 +44,11 @@ export default function Group({ groupId }) {
   // Also when I am alone: then there is nobody to wait for, but somebody to invite.
   const canInvite = members.length === 1 || members.some((member) => !member.joined);
 
+  // Below 1024px the plus of the bottom bar is always there. So the big "Add expense" is only for a
+  // group without bills, and "Settle up" is the main button.
+  const plusIsEnough = !isClosed && hasBills;
+  const noButtonsOnPhone = plusIsEnough && !canSettle && !canInvite;
+
   // "Sadia paid, 25 Dec" or "Rafi paid, today · Rafi's treat"
   function billText(expense) {
     const treat = expense.splitType === "treat" ? ` · ${treatText(expense.payers, data)}` : "";
@@ -47,89 +56,98 @@ export default function Group({ groupId }) {
   }
 
   return (
-    // Without numbers there is too little for two columns.
-    <main className={`page pt-6 ${hasNumbers ? "page-wide" : ""}`}>
-      <div className="flex items-center justify-between gap-6">
-        <BackLink />
-        <Link href={`${path}/people`} className="text-link min-w-11 shrink-0 justify-end">
-          People
-        </Link>
-      </div>
-      <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
+    <div className="page-with-bar">
+      {/* Without numbers there is too little for two columns. */}
+      <main className={`page pt-6 ${hasNumbers ? "page-wide" : ""}`}>
+        <div className="flex items-center justify-between gap-6">
+          <BackLink />
+          <Link href={`${path}/people`} className="text-link min-w-11 shrink-0 justify-end">
+            People
+          </Link>
+        </div>
+        <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
 
-      <div className={hasNumbers ? "columns-laptop" : ""}>
-        <LeftSide>
-          <ToAnswer data={data} path={path} />
-          {hasNumbers && (
-            <>
-              <MyBalance data={data} />
-              <BalanceLists data={data} />
-              <Link href={`${path}/numbers`} className="text-link mt-4">
-                All numbers
-              </Link>
-            </>
-          )}
-
-          {(!isClosed || canSettle) && (
-            // The small buttons stand next to each other, or below each other if they do not fit.
-            <div className="mt-8 flex flex-wrap gap-3">
-              {!isClosed && (
-                <Link href={`${path}/add`} className="button button-main">
-                  Add expense
+        <div className={hasNumbers ? "columns-laptop" : ""}>
+          <LeftSide>
+            <ToAnswer data={data} path={path} />
+            {hasNumbers && (
+              <>
+                <MyBalance data={data} />
+                <BalanceLists data={data} />
+                <Link href={`${path}/numbers`} className="text-link mt-4">
+                  All numbers
                 </Link>
-              )}
-              {canSettle && (
-                <Link href={`${path}/settle`} className="button button-second flex-1 basis-40 px-4">
-                  Settle up
-                </Link>
-              )}
-              {!isClosed && canInvite && (
-                <Link href={`${path}/invite`} className="button button-second flex-1 basis-40 px-4">
-                  Invite people
-                </Link>
-              )}
-            </div>
-          )}
-        </LeftSide>
+              </>
+            )}
 
-        <div>
-          <h2 className={`mt-8 font-display text-2xl font-bold ${hasNumbers ? "lg:mt-6" : ""}`}>
-            What we spent
-          </h2>
-          {!hasBills ? (
-            <p className="mt-2">{isClosed ? "No bills." : "No bills yet. Add the first one."}</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-line">
-              {data.expenses.map((expense) => (
-                <BillRow
-                  key={expense.id}
-                  href={`${path}/expenses/${expense.id}`}
-                  expense={expense}
-                  text={billText(expense)}
-                  share={shareText(expense, data)}
-                />
-              ))}
-            </ul>
-          )}
+            {(!isClosed || canSettle) && (
+              // The small buttons stand next to each other, or below each other if they do not fit.
+              <div className={`mt-8 flex flex-wrap gap-3 ${noButtonsOnPhone ? "max-lg:hidden" : ""}`}>
+                {!isClosed && (
+                  <Link
+                    href={`${path}/add`}
+                    className={`button button-main ${plusIsEnough ? "max-lg:hidden" : ""}`}
+                  >
+                    Add expense
+                  </Link>
+                )}
+                {canSettle && (
+                  <Link
+                    href={`${path}/settle`}
+                    className={`button flex-1 basis-40 px-4 ${plusIsEnough ? "button-main-phone" : "button-second"}`}
+                  >
+                    Settle up
+                  </Link>
+                )}
+                {!isClosed && canInvite && (
+                  <Link href={`${path}/invite`} className="button button-second flex-1 basis-40 px-4">
+                    Invite people
+                  </Link>
+                )}
+              </div>
+            )}
+          </LeftSide>
 
-          {data.deletedExpenses.length > 0 && (
-            <>
-              <h2 className="mt-8 font-display text-2xl font-bold">Deleted bills</h2>
+          <div>
+            <h2 className={`mt-8 font-display text-2xl font-bold ${hasNumbers ? "lg:mt-6" : ""}`}>
+              What we spent
+            </h2>
+            {!hasBills ? (
+              <p className="mt-2">{isClosed ? "No bills." : "No bills yet. Add the first one."}</p>
+            ) : (
               <ul className="mt-2 divide-y divide-line">
-                {data.deletedExpenses.map((expense) => (
+                {data.expenses.map((expense) => (
                   <BillRow
                     key={expense.id}
                     href={`${path}/expenses/${expense.id}`}
                     expense={expense}
-                    text={`Deleted ${timeText(expense.deletedAt)}`}
+                    text={billText(expense)}
+                    share={shareText(expense, data)}
                   />
                 ))}
               </ul>
-            </>
-          )}
+            )}
+
+            {data.deletedExpenses.length > 0 && (
+              <>
+                <h2 className="mt-8 font-display text-2xl font-bold">Deleted bills</h2>
+                <ul className="mt-2 divide-y divide-line">
+                  {data.deletedExpenses.map((expense) => (
+                    <BillRow
+                      key={expense.id}
+                      href={`${path}/expenses/${expense.id}`}
+                      expense={expense}
+                      text={`Deleted ${timeText(expense.deletedAt)}`}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+      <BottomBar plusHref={isClosed ? null : `${path}/add`} />
+    </div>
   );
 }
 

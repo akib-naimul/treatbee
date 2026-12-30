@@ -25,7 +25,14 @@ async function start() {
   await mongoose.connect(MONGODB_URI);
   console.log("MongoDB connected");
 
-  app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+    // Express gives the error here, for example when another program already uses this port.
+  app.listen(PORT, (error) => {
+    if (error) {
+      console.error("Server did not start:", error.message);
+      process.exit(1);
+    }
+    console.log(`API running on port ${PORT}`);
+  });
 }
 
 start().catch((error) => {
