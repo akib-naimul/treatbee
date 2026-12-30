@@ -50,6 +50,23 @@
   }
 }
 
+/* The bee of "All square" flies in from the left, once. Use it with motion-safe: then nothing
+   moves on a phone that asks for less motion. */
+@theme {
+  --animate-fly-in: fly-in 1.4s ease-out;
+
+  @keyframes fly-in {
+    from {
+      opacity: 0;
+      transform: translate(-9rem, 2.5rem) rotate(-14deg);
+    }
+    60% {
+      opacity: 1;
+      transform: translate(-1.5rem, -0.75rem) rotate(6deg);
+    }
+  }
+}
+
 /* Shapes that every page uses. */
 @layer components {
   /* In the middle of the screen, and never wider than --page-width. Both sides get half of the
