@@ -15,6 +15,7 @@ import PersonCircle from "@/components/PersonCircle";
 import { api } from "@/lib/api";
 import { nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
+import { prepareData } from "@/lib/nextPage";
 import { mayRecord } from "@/lib/paymentForm";
 import {
   askAgainText,
@@ -42,6 +43,7 @@ export default function Payment({ groupId, paymentId }) {
 
   // `action` is "confirm", "reject" or "cancel". `text` is what "Settle up" says after it.
   async function send(action, text) {
+    router.prefetch(`${path}/settle`); // the next page, but not its data: nothing is saved yet
     try {
       await api(`${path}/settlements/${payment.id}/${action}`, { method: "POST" });
     } catch (problem) {
@@ -55,6 +57,7 @@ export default function Payment({ groupId, paymentId }) {
       return;
     }
     setSavedMessage(text);
+    await prepareData(path, `${path}/link`);
     router.replace(`${path}/settle`);
   }
 

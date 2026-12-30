@@ -1,8 +1,9 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import BackLink from "@/components/BackLink";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import GroupClosed from "@/components/GroupClosed";
@@ -10,14 +11,35 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
-import { useLoad } from "@/lib/useLoad";
+import { useInviteLink, useLoad } from "@/lib/useLoad";
 
-export default function Invite({ groupId, isNewGroup }) {
+export default function Invite({ groupId }) {
   // The page of the group and its address in the API are the same.
   const path = `/groups/${encodeURIComponent(groupId)}`;
-  // Both load again quietly: friends join while we look, and the owner can change the link.
+  return (
+    // Only the browser knows the part of the address after "?". Until then we show the loading text.
+    <Suspense fallback={<Loading path={path} />}>
+      <InvitePage path={path} />
+    </Suspense>
+  );
+}
+
+function Loading({ path, isNewGroup, error, tryAgain }) {
+  return (
+    <main className="page page-wide pt-6">
+      <BackLink href={path} text="Back to the group" replace={isNewGroup} />
+      <div className="mt-4">
+        <LoadStatus error={error} tryAgain={tryAgain} />
+      </div>
+    </main>
+  );
+}
+
+function InvitePage({ path }) {
+  const isNewGroup = useSearchParams().get("new") === "1"; // I just made this group
+  // Loads again quietly, because friends join while we look. The owner can also change the link.
   const groupLoad = useLoad(path, { refresh: true });
-  const linkLoad = useLoad(`${path}/link`, { refresh: true });
+  const linkLoad = useInviteLink(path, groupLoad.data?.group.version);
 
   const error = groupLoad.error || linkLoad.error;
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
@@ -28,14 +50,7 @@ export default function Invite({ groupId, isNewGroup }) {
   }
 
   if (!groupLoad.data || !linkLoad.data) {
-    return (
-      <main className="page page-wide pt-6">
-        <BackLink href={path} text="Back to the group" replace={isNewGroup} />
-        <div className="mt-4">
-          <LoadStatus error={error} tryAgain={tryAgain} />
-        </div>
-      </main>
-    );
+    return <Loading path={path} isNewGroup={isNewGroup} error={error} tryAgain={tryAgain} />;
   }
 
   const { group, myMemberId, members } = groupLoad.data;

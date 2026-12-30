@@ -8,6 +8,7 @@ import Logo from "@/components/Logo";
 import PersonCircle from "@/components/PersonCircle";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
+import { prepareData } from "@/lib/nextPage";
 import { clearPendingJoin, readPendingJoin, savePendingJoin } from "@/lib/pendingJoin";
 import { useLoad } from "@/lib/useLoad";
 
@@ -17,7 +18,8 @@ const NOT_ON_LIST = "not-on-list"; // the value of the last radio button
 export default function Join({ token }) {
   const router = useRouter();
   const path = `/join/${encodeURIComponent(token)}`;
-  const { data, error, tryAgain } = useLoad(path);
+  // Only fresh data, so the names do not move under my finger.
+  const { data, error, tryAgain } = useLoad(path, { fresh: true });
 
   const myGroupId = data?.myGroupId;
   const linkIsDead = error?.code === "LINK_NOT_FOUND";
@@ -128,8 +130,14 @@ function JoinForm({ token, path, people, loadAgain }) {
     if (sending.current) return;
     sending.current = true;
     api(path, { method: "POST", body })
-      .then(({ groupId }) => router.replace(`/groups/${groupId}`)) // stay busy until it opens
+      .then(({ groupId }) => openGroup(`/groups/${groupId}`)) // stay busy until it opens
       .catch((problem) => showProblem(problem, body, from));
+  }
+
+  async function openGroup(groupPath) {
+    router.prefetch(groupPath);
+    await prepareData(groupPath);
+    router.replace(groupPath);
   }
 
   function showProblem(problem, body, from) {

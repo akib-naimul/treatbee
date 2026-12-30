@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CopyLinkBox from "@/components/CopyLinkBox";
 import { api } from "@/lib/api";
+import { prepareData } from "@/lib/nextPage";
 import { clearPendingCode, readPendingCode, savePendingCode } from "@/lib/pendingCode";
 import { removeOldPendingJoin } from "@/lib/pendingJoin";
 
@@ -32,6 +33,8 @@ export default function SignInForm({ inApp, errorCode, next }) {
   const [slow, setSlow] = useState(false);
   const [waitUntil, setWaitUntil] = useState(0); // when the user can ask for a new code
   const [now, setNow] = useState(0);
+
+  const [toGoogle, setToGoogle] = useState(false); // true after a tap on "Continue with Google"
 
   const secondsLeft = Math.max(0, Math.ceil((waitUntil - now) / 1000));
 
@@ -66,6 +69,13 @@ export default function SignInForm({ inApp, errorCode, next }) {
       removed = true;
     };
   }, [router, nextPage]);
+
+  // The user came back from Google with the "back" button, and the browser kept this page as it was.
+  useEffect(() => {
+    const reset = () => setToGoogle(false);
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
 
   // Count down the seconds until a new code is allowed.
   useEffect(() => {
@@ -109,8 +119,10 @@ export default function SignInForm({ inApp, errorCode, next }) {
 
   async function verifyCode(event) {
     event.preventDefault();
+    router.prefetch(nextPage);
     if (!(await run("verify", "/auth/code/verify", { email, code }))) return;
     clearPendingCode();
+    if (!next) await prepareData("/auth/me", "/groups"); // for the home page
     router.replace(nextPage); // the button stays off until the next page opens
   }
 
@@ -203,8 +215,10 @@ export default function SignInForm({ inApp, errorCode, next }) {
           <a
             href={`/api/auth/google${next && `?next=${encodeURIComponent(next)}`}`}
             className="button button-main mt-6"
+            // With Ctrl, Cmd or Shift it opens in a new tab, and this page stays.
+            onClick={(event) => setToGoogle(!(event.ctrlKey || event.metaKey || event.shiftKey))}
           >
-            Continue with Google
+            {toGoogle ? "One moment..." : "Continue with Google"}
           </a>
           <p className="mt-6 text-center">or</p>
         </>
