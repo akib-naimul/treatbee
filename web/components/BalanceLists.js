@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useId, useState } from "react";
 import PersonCircle from "@/components/PersonCircle";
+import ShowAllButton from "@/components/ShowAllButton";
 import { nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 import { useCountTo } from "@/lib/useCountTo";
@@ -47,18 +47,11 @@ function squareText(people) {
 
 function Box({ title, people, color }) {
   const id = useId(); // connects the title to the list for screen readers
-  const button = useRef(null);
   const [showAll, setShowAll] = useState(false);
 
   // The first 5, and always me.
   const shortList = people.filter((person, i) => i < FIRST_ROWS || person.isMe);
   const isLong = shortList.length < people.length;
-
-  function toggle() {
-    flushSync(() => setShowAll(!showAll)); // change the page now, so we can scroll after it
-    // "Show less" makes the page shorter. Keep the button on the screen.
-    if (showAll) button.current.scrollIntoView({ block: "nearest" });
-  }
 
   return (
     // On a tablet: half of the line ("basis"), but not less than the text needs ("min-w-fit").
@@ -73,17 +66,7 @@ function Box({ title, people, color }) {
           <BalanceRow key={person.id} person={person} color={color} />
         ))}
       </ul>
-      {isLong && (
-        <button
-          ref={button}
-          type="button"
-          className="text-link w-full border-t border-line"
-          aria-expanded={showAll}
-          onClick={toggle}
-        >
-          {showAll ? "Show less" : `Show all ${people.length}`}
-        </button>
-      )}
+      {isLong && <ShowAllButton count={people.length} showAll={showAll} onChange={setShowAll} />}
     </section>
   );
 }

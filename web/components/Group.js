@@ -1,6 +1,7 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
+import AnswerBox from "@/components/AnswerBox";
 import BackLink from "@/components/BackLink";
 import BalanceLists from "@/components/BalanceLists";
 import GroupNotFound from "@/components/GroupNotFound";
@@ -9,6 +10,7 @@ import MyBalance from "@/components/MyBalance";
 import { timeText } from "@/lib/dates";
 import { paidText, shareText, treatText } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
+import { questionWithAmount } from "@/lib/payments";
 import { useFitsWindow } from "@/lib/useFitsWindow";
 import { useLoad } from "@/lib/useLoad";
 
@@ -57,6 +59,7 @@ export default function Group({ groupId }) {
 
       <div className={hasNumbers ? "columns-laptop" : ""}>
         <LeftSide>
+          <ToAnswer data={data} path={path} />
           {hasNumbers && (
             <>
               <MyBalance data={data} />
@@ -124,6 +127,31 @@ export default function Group({ groupId }) {
         </div>
       </div>
     </main>
+  );
+}
+
+// Payments that wait for my answer. One opens at once, more are in a list on "Settle up".
+function ToAnswer({ data, path }) {
+  const toAnswer = data.payments.filter((payment) => payment.canConfirm);
+  if (toAnswer.length === 0) return null;
+  const question = questionWithAmount(toAnswer[0], data);
+  return (
+    <div className="mt-6">
+      {toAnswer.length === 1 ? (
+        <AnswerBox
+          text={question}
+          href={`${path}/payments/${toAnswer[0].id}`}
+          linkText="Answer"
+          label={`Answer: ${question}`}
+        />
+      ) : (
+        <AnswerBox
+          text={`${toAnswer.length} payments wait for your answer`}
+          href={`${path}/settle`}
+          linkText="Go to Settle up"
+        />
+      )}
+    </div>
   );
 }
 

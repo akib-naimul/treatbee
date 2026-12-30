@@ -1,20 +1,34 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import AllSquare from "@/components/AllSquare";
+import AnswerBox from "@/components/AnswerBox";
 import BackLink from "@/components/BackLink";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
+import Message from "@/components/Message";
 import PayCircles from "@/components/PayCircles";
+import ShowAllButton from "@/components/ShowAllButton";
 import { api } from "@/lib/api";
 import { nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 import { mayRecord } from "@/lib/paymentForm";
-import { buzzText, howAndWhenText, paidWhomText, payText, waitingText } from "@/lib/payments";
+import {
+  buzzText,
+  findNotArrived,
+  howAndWhenText,
+  paidWhomText,
+  payText,
+  questionWithAmount,
+  waitingText,
+} from "@/lib/payments";
 import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
 import { useLoad } from "@/lib/useLoad";
+
+const FIRST_ROWS = 5; // a longer list of past payments has a button to show the rest
 
 export default function SettleUp({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
@@ -43,7 +57,13 @@ export default function SettleUp({ groupId }) {
 
   const { group, myMemberId, members, suggestedPayments } = data;
   const isClosed = group.status === "closed";
-  const waiting = data.payments.filter((payment) => payment.status === "pending");
+  const paymentPage = (payment) => `${path}/payments/${payment.id}`;
+
+  // Every payment is in one of these three: I must answer, somebody else must answer, or it is done.
+  const toAnswer = data.payments.filter((payment) => payment.canConfirm);
+  const waiting = data.payments.filter(({ status, canConfirm }) => status === "pending" && !canConfirm);
+  const past = data.payments.filter((payment) => payment.status !== "pending");
+  const notArrived = isClosed ? [] : findNotArrived(data);
 
   // My own payments come first.
   const isMine = ({ from, to }) => from === myMemberId || to === myMemberId;
@@ -68,82 +88,103 @@ export default function SettleUp({ groupId }) {
   }
 
   return (
-    <main className="page pt-6">
-      {/* "flex" lets a long group name get shorter, so it never makes the page wider. */}
-      <div className="flex">
-        <BackLink href={path} text={group.name} />
+    <main>
+      {/* The top of the page. It is yellow from side to side when everything is paid. */}
+      <div className={data.isAllSquare ? "bg-sun pb-10" : ""}>
+        <div className="page-width pt-6">
+          {/* "flex" lets a long group name get shorter, so it never makes the page wider. */}
+          <div className="flex">
+            <BackLink href={path} text={group.name} />
+          </div>
+          {message.text && <Message message={message} />}
+          {data.isAllSquare ? (
+            <AllSquare data={data} />
+          ) : (
+            <Title data={data} isWaiting={toAnswer.length + waiting.length > 0} />
+          )}
+        </div>
       </div>
-      {message.text && <Message message={message} />}
-      <Title data={data} isWaiting={waiting.length > 0} />
 
-      {suggestedPayments.length > 0 && (
-        // Safari forgets that this is a list when it has no dots, so we say it with role.
-        <ul role="list" className="mt-6">
-          {mine.map((payment) => (
-            <MyPayment
-              key={payment.from + payment.to}
-              payment={payment}
-              data={data}
-              path={path}
-              link={link}
-            />
-          ))}
-          {others.map((payment) => (
-            <OtherPayment
-              key={payment.from + payment.to}
-              payment={payment}
-              data={data}
-              path={path}
-            />
-          ))}
-        </ul>
-      )}
+      <div className="page pt-0">
+        {toAnswer.length > 0 && (
+          <ul role="list" className="mt-6 space-y-3">
+            {toAnswer.map((payment) => (
+              <li key={payment.id}>
+                <AnswerBox
+                  text={questionWithAmount(payment, data)}
+                  href={paymentPage(payment)}
+                  linkText="Answer"
+                  label={`Answer: ${questionWithAmount(payment, data)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {waiting.length > 0 && (
-        <>
-          <h2 className="mt-8 font-display text-2xl font-bold">Waiting for an answer</h2>
-          <ul role="list" className="mt-2 divide-y divide-line">
-            {waiting.map((payment) => (
-              <WaitingPayment
-                key={payment.id}
+        {notArrived.map((payment) => (
+          <NotArrived key={payment.id} payment={payment} data={data} href={paymentPage(payment)} />
+        ))}
+
+        {suggestedPayments.length > 0 && (
+          // Safari forgets that this is a list when it has no dots, so we say it with role.
+          <ul role="list" className="mt-6">
+            {mine.map((payment) => (
+              <MyPayment
+                key={payment.from + payment.to}
                 payment={payment}
                 data={data}
-                onTakeBack={() => takeBack(payment)}
+                path={path}
+                link={link}
+              />
+            ))}
+            {others.map((payment) => (
+              <OtherPayment
+                key={payment.from + payment.to}
+                payment={payment}
+                data={data}
+                path={path}
               />
             ))}
           </ul>
-        </>
-      )}
+        )}
 
-      {!isClosed && members.length > 1 && (
-        <Link href={`${path}/pay`} className="text-link mt-6">
-          Record another payment
-        </Link>
-      )}
-      {!isClosed && (
-        <p className="mt-4">Pay in cash, bKash, Nagad, card or bank. Then record it here.</p>
-      )}
+        {waiting.length > 0 && (
+          <>
+            <h2 className="mt-8 font-display text-2xl font-bold">Waiting for an answer</h2>
+            <ul role="list" className="mt-2 divide-y divide-line">
+              {waiting.map((payment) => (
+                <PaymentRow
+                  key={payment.id}
+                  payment={payment}
+                  data={data}
+                  href={paymentPage(payment)}
+                  status={waitingText(payment, data)}
+                >
+                  {payment.canCancel && (
+                    <TakeBack payment={payment} data={data} onTakeBack={() => takeBack(payment)} />
+                  )}
+                </PaymentRow>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {!isClosed && members.length > 1 && (
+          <Link href={`${path}/pay`} className="text-link mt-6">
+            Record another payment
+          </Link>
+        )}
+        {!isClosed && !data.isAllSquare && (
+          <p className="mt-4">Pay in cash, bKash, Nagad, card or bank. Then record it here.</p>
+        )}
+
+        {past.length > 0 && <PastPayments payments={past} data={data} paymentPage={paymentPage} />}
+      </div>
     </main>
   );
 }
 
-// It gets the focus, so a screen reader reads it and the keyboard goes on from here.
-function Message({ message }) {
-  const box = useRef(null);
-  useEffect(() => box.current.focus(), [message]);
-
-  return (
-    <p
-      ref={box}
-      tabIndex={-1}
-      className="mt-4 rounded-[14px] border-[1.5px] border-ink px-5 py-3 font-bold wrap-anywhere"
-    >
-      {message.text}
-    </p>
-  );
-}
-
-// The title says how far we are, and the text below it says a bit more.
+// The title says how far we are, and the text below it says a bit more. Not for "All square".
 function Title({ data, isWaiting }) {
   const count = data.suggestedPayments.length;
   const bills = data.expenses.length;
@@ -156,9 +197,6 @@ function Title({ data, isWaiting }) {
       const which = bills === 1 ? "the bill" : `all ${bills} bills`;
       text = `Treatbee finds a short way to clear ${which}.`;
     }
-  } else if (data.isAllSquare) {
-    title = "All square";
-    text = "Everyone has paid";
   } else if (isWaiting) {
     title = "Almost done";
     text = "Nothing left to pay. Only the answers are missing.";
@@ -261,32 +299,76 @@ function Amount({ amount, size, width }) {
   );
 }
 
-// A payment that somebody recorded, and the receiver has not answered.
-function WaitingPayment({ payment, data, onTakeBack }) {
+// I sent this payment, and the other person says it did not arrive.
+function NotArrived({ payment, data, href }) {
+  const text = `${nameOf(payment.to, data)} says the ${formatTaka(payment.amount)} did not arrive.`;
+  return (
+    <div className="mt-6 rounded-[18px] border-[1.5px] border-ink px-5 pt-4 pb-2">
+      <p className="text-lg leading-snug font-bold wrap-anywhere">{text}</p>
+      <Link href={href} className="text-link" aria-label={`See this payment: ${text}`}>
+        See this payment
+      </Link>
+    </div>
+  );
+}
+
+// One payment in a list. The whole row is a link to its page. `children` stands below the link,
+// so a button there works on its own.
+function PaymentRow({ payment, data, href, status, children }) {
+  return (
+    <li>
+      <Link href={href} className="row-link block py-3">
+        <div className="flex items-start justify-between gap-3">
+          <p className="row-title min-w-0 flex-1 leading-snug font-bold wrap-anywhere">
+            {paidWhomText(payment, data)}
+          </p>
+          <p className="shrink-0 font-display text-xl leading-snug font-bold">
+            {formatTaka(payment.amount)}
+          </p>
+        </div>
+        <p className="mt-1 text-sm">{howAndWhenText(payment)}</p>
+        <p className="mt-1 text-sm wrap-anywhere">{status}</p>
+      </Link>
+      {children}
+    </li>
+  );
+}
+
+function TakeBack({ payment, data, onTakeBack }) {
   const what = `${paidWhomText(payment, data)} ${formatTaka(payment.amount)}`;
   return (
-    <li className="py-3">
-      <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 flex-1 leading-snug font-bold wrap-anywhere">
-          {paidWhomText(payment, data)}
-        </p>
-        <p className="shrink-0 font-display text-xl leading-snug font-bold">
-          {formatTaka(payment.amount)}
-        </p>
-      </div>
-      <p className="mt-1 text-sm">{howAndWhenText(payment)}</p>
-      <p className="mt-1 text-sm wrap-anywhere">{waitingText(payment, data)}</p>
-      {payment.canCancel && (
-        <ConfirmDialog
-          openText="Take it back"
-          openLabel={`Take it back: ${what}`}
-          openClass="text-link"
-          title="Take it back?"
-          text={`${what}. After this it does not count any more.`}
-          confirmText="Take it back"
-          onConfirm={onTakeBack}
-        />
-      )}
-    </li>
+    <ConfirmDialog
+      openText="Take it back"
+      openLabel={`Take it back: ${what}`}
+      openClass="text-link mb-2"
+      title="Take it back?"
+      text={`${what}. After this it does not count any more.`}
+      confirmText="Take it back"
+      onConfirm={onTakeBack}
+    />
+  );
+}
+
+// Confirmed and rejected payments, the newest first. That is the order of the server.
+function PastPayments({ payments, data, paymentPage }) {
+  const [showAll, setShowAll] = useState(false);
+  const isLong = payments.length > FIRST_ROWS;
+
+  return (
+    <>
+      <h2 className="mt-8 font-display text-2xl font-bold">Past payments</h2>
+      <ul role="list" className="mt-2 divide-y divide-line">
+        {(showAll ? payments : payments.slice(0, FIRST_ROWS)).map((payment) => (
+          <PaymentRow
+            key={payment.id}
+            payment={payment}
+            data={data}
+            href={paymentPage(payment)}
+            status={payment.status === "confirmed" ? "Confirmed" : `${nameOf(payment.to, data)} said no`}
+          />
+        ))}
+      </ul>
+      {isLong && <ShowAllButton count={payments.length} showAll={showAll} onChange={setShowAll} />}
+    </>
   );
 }

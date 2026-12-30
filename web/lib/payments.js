@@ -1,16 +1,19 @@
 // Small texts about payments, used on every page that shows a payment.
-import { dayName } from "@/lib/dates";
+import { dayName, momentDay, shortDate } from "@/lib/dates";
 import { nameOf, smallName } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 
 // The ways to pay, in the order of the buttons. The ids are the same as on the server.
+// `word` is the name inside a sentence, like "by cash".
 export const METHODS = [
-  { id: "bkash", label: "bKash" },
-  { id: "nagad", label: "Nagad" },
-  { id: "cash", label: "Cash" },
-  { id: "card", label: "Card" },
-  { id: "bank", label: "Bank" },
+  { id: "bkash", label: "bKash", word: "bKash" },
+  { id: "nagad", label: "Nagad", word: "Nagad" },
+  { id: "cash", label: "Cash", word: "cash" },
+  { id: "card", label: "Card", word: "card" },
+  { id: "bank", label: "Bank", word: "bank" },
 ];
+
+const findMethod = (payment) => METHODS.find(({ id }) => id === payment.method);
 
 // "You pay Rafi", "Tanvir pays you" or "Nusrat pays Rafi"
 export function payText({ from, to }, data) {
@@ -23,16 +26,44 @@ export const paidWhomText = ({ from, to }, data) =>
   `${nameOf(from, data)} paid ${smallName(to, data)}`;
 
 // "bKash, today" or "Cash, 25 Dec"
-export const howAndWhenText = ({ method, paidOn }) =>
-  `${METHODS.find(({ id }) => id === method).label}, ${dayName(paidOn)}`;
+export const howAndWhenText = (payment) =>
+  `${findMethod(payment).label}, ${dayName(payment.paidOn)}`;
 
-const hasJoined = (memberId, { members }) =>
+// "By bKash, 26 Dec"
+export const byText = (payment) => `By ${findMethod(payment).word}, ${dayName(payment.paidOn)}`;
+
+export const hasJoined = (memberId, { members }) =>
   members.find((member) => member.id === memberId)?.joined;
 
 // Why a payment is still pending.
 export function waitingText({ to }, data) {
   if (!hasJoined(to, data)) return `${nameOf(to, data)} isn't on Treatbee yet`;
   return `Waiting for ${smallName(to, data)} to confirm`;
+}
+
+// "Did Nusrat pay you?" With the amount: "Did Nusrat pay you ৳4,920?"
+export const questionText = ({ from }, data) => `Did ${nameOf(from, data)} pay you?`;
+export const questionWithAmount = ({ from, amount }, data) =>
+  `Did ${nameOf(from, data)} pay you ${formatTaka(amount)}?`;
+
+// Where a payment is now: waiting, "Rafi got it, 26 Dec" or "Rafi said no".
+export function statusText(payment, data) {
+  const receiver = nameOf(payment.to, data);
+  if (payment.status === "pending") return waitingText(payment, data);
+  if (payment.status === "rejected") return `${receiver} said no`;
+  return `${receiver} got it, ${momentDay(payment.confirmedAt)}`;
+}
+
+// The payments I sent that did not arrive. Only if I should still pay this person, and only my
+// last payment to this person: after I record it again, the old "no" is not important.
+export function findNotArrived({ payments, suggestedPayments, myMemberId }) {
+  const mine = suggestedPayments.filter(({ from }) => from === myMemberId);
+  const lastPayments = mine.map(({ to }) =>
+    payments
+      .filter((payment) => payment.from === myMemberId && payment.to === to)
+      .reduce((a, b) => (a && a.createdAt > b.createdAt ? a : b), null),
+  );
+  return lastPayments.filter((payment) => payment?.status === "rejected");
 }
 
 // What happened after I saved a payment. `payment` is the answer of the server.
@@ -46,6 +77,22 @@ export function savedText({ from, to, status }, data) {
   }
   // Mostly "confirmed". After a lost connection, somebody can also have rejected it already.
   return `Saved. ${payer === "You" ? "Your" : `${payer}'s`} payment is ${status}.`;
+}
+
+// The WhatsApp message to a person who said that my payment did not arrive.
+export function askAgainText(payment, data) {
+  const { from, to, amount, paidOn } = payment;
+  const how = `${formatTaka(amount)} by ${findMethod(payment).word} on ${shortDate(paidOn)}`;
+  const who = from === data.myMemberId ? "I" : nameOf(from, data);
+  return `Hi ${nameOf(to, data)}! ${who} sent you ${how} for "${data.group.name}", but Treatbee says it did not arrive. Can you please check again?`;
+}
+
+// The WhatsApp message when everybody has paid. No names and no invite link: people can send
+// it to anyone. `site` is the address of Treatbee.
+export function summaryText({ name, spent, bills, payments }, site) {
+  const billWords = `${bills} ${bills === 1 ? "bill" : "bills"}`;
+  const paid = payments > 0 ? ` and ${payments} ${payments === 1 ? "payment" : "payments"}` : "";
+  return `"${name}": All square! We spent ${formatTaka(spent)} together, with ${billWords}${paid}. Nobody owes anything. ${site}`;
 }
 
 // The WhatsApp message to a person who has to pay me.

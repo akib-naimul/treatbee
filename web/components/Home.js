@@ -135,8 +135,13 @@ function GroupList({ groups }) {
                 {group.lastBillAt && `, last added ${momentDay(group.lastBillAt)}`}
                 {group.status === "closed" && " · Closed"}
               </span>
+              {group.toConfirm > 0 && (
+                <span className="mt-2 inline-block rounded-full bg-sun px-3 py-1 text-sm font-bold">
+                  {group.toConfirm} {group.toConfirm === 1 ? "payment" : "payments"} to confirm
+                </span>
+              )}
             </span>
-            {group.lastBillAt && <GroupBalance amount={group.myBalance} />}
+            {group.lastBillAt && <GroupBalance group={group} />}
           </Link>
         </li>
       ))}
@@ -145,7 +150,10 @@ function GroupList({ groups }) {
 }
 
 // My balance in one group, at the end of its row.
-function GroupBalance({ amount }) {
+function GroupBalance({ group }) {
+  const amount = group.myBalance;
+  // Not "All square" if I still have to answer. The yellow text says that already.
+  if (amount === 0 && group.toConfirm > 0) return null;
   if (amount === 0) return <span className="shrink-0 pt-1 font-bold">All square</span>;
   return (
     <span className={`max-w-1/2 shrink-0 text-right ${amount > 0 ? "text-get" : "text-owe"}`}>
