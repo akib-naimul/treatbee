@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect } from "react";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
+import { lastAnswer } from "@/lib/answers";
+import { api } from "@/lib/api";
 import { momentDay } from "@/lib/dates";
 import { removeOldDrafts } from "@/lib/draft";
 import { formatTaka } from "@/lib/money";
@@ -12,6 +14,12 @@ import { useLoad } from "@/lib/useLoad";
 
 export default function Home() {
   const { data, error, tryAgain } = useLoad("/auth/me");
+
+  // The first time: ask for the groups at the same moment as for the user, not after it.
+  // SignedInHome uses this answer. It fails if I am signed out, and then nobody needs it.
+  useEffect(() => {
+    if (!lastAnswer("/auth/me")) api("/groups").catch(() => {});
+  }, []);
 
   // An unsaved bill must not stay on this phone for more than 7 days.
   useEffect(() => removeOldDrafts(), []);

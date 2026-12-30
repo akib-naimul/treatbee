@@ -8,6 +8,7 @@ import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
 import { checkName, splitNames } from "@/lib/names";
+import { prepareData } from "@/lib/nextPage";
 import { useSignedInUser } from "@/lib/useLoad";
 
 export default function NewGroup() {
@@ -78,7 +79,10 @@ function NewGroupForm({ user }) {
         body: { requestId, name: groupName, myName, people: allPeople },
       });
       // The button stays off until the invite page opens.
-      router.replace(`/groups/${group.id}/invite?new=1`);
+      const path = `/groups/${group.id}`;
+      router.prefetch(`${path}/invite?new=1`);
+      await prepareData(path, `${path}/link`);
+      router.replace(`${path}/invite?new=1`);
     } catch (problem) {
       setFormError(problem.message);
       setBusy(false);

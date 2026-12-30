@@ -26,7 +26,7 @@ import {
   waitingText,
 } from "@/lib/payments";
 import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
-import { useLoad } from "@/lib/useLoad";
+import { useInviteLink, useLoad } from "@/lib/useLoad";
 
 const FIRST_ROWS = 5; // a longer list of past payments has a button to show the rest
 
@@ -34,7 +34,7 @@ export default function SettleUp({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
   const { data, error, setData, tryAgain } = useLoad(path, { refresh: true });
   // Only for "Buzz". If it fails, the page works without that button.
-  const linkLoad = useLoad(`${path}/link`, { refresh: true });
+  const linkLoad = useInviteLink(path, data?.group.version);
   const link = linkLoad.data;
 
   // What just happened: { text }. At the start it is from the page where I saved a payment.

@@ -1,7 +1,7 @@
 "use client"; // this part runs in the browser
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import AmountInput from "@/components/AmountInput";
 import BackLink from "@/components/BackLink";
 import DateAndNote from "@/components/DateAndNote";
@@ -14,6 +14,7 @@ import PillGroup from "@/components/PillGroup";
 import SaveButton from "@/components/SaveButton";
 import { api } from "@/lib/api";
 import { nameOf } from "@/lib/expenses";
+import { prepareData } from "@/lib/nextPage";
 import { parseTaka } from "@/lib/money";
 import {
   findPaymentProblems,
@@ -27,11 +28,34 @@ import { setSavedMessage } from "@/lib/savedMessage";
 import { useLoad } from "@/lib/useLoad";
 import { useSaveForm } from "@/lib/useSaveForm";
 
-// `from` and `to` are member ids from the address. Both are "" if the page has to ask.
-export default function RecordPayment({ groupId, from, to }) {
+export default function RecordPayment({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
-  // Fresh data keeps the warning right when a friend adds a bill or a payment while I type.
-  const { data, error, tryAgain } = useLoad(path, { refresh: true });
+  // Only the browser knows the part of the address after "?". Until then we show the loading text.
+  const loading = (
+    <Page path={path}>
+      <LoadStatus />
+    </Page>
+  );
+  return (
+    <Suspense fallback={loading}>
+      <FromAddress path={path} />
+    </Suspense>
+  );
+}
+
+// ?from=...&to=... says who paid whom: two member ids. Both are "" if the page has to ask.
+function FromAddress({ path }) {
+  const query = useSearchParams();
+  // A wrong address can have two times "from". Then we get "id,id", and the page says no.
+  const [from, to] = [query.getAll("from").join(), query.getAll("to").join()];
+  // With other people the form starts fresh.
+  return <Payment key={from + to} path={path} from={from} to={to} />;
+}
+
+function Payment({ path, from, to }) {
+  // The form is filled in from the data, so it waits for fresh data. After that, new data keeps
+  // the warning right when a friend adds a bill or a payment while I type.
+  const { data, error, tryAgain } = useLoad(path, { refresh: true, fresh: true });
   const [alreadySaved, setAlreadySaved] = useState(""); // the message of ALREADY_SAVED
 
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
@@ -53,11 +77,15 @@ export default function RecordPayment({ groupId, from, to }) {
     );
   }
 
+  return <Page path={path}>{content()}</Page>;
+}
+
+function Page({ path, children }) {
   return (
     <main className="page pt-6">
       <BackLink href={`${path}/settle`} text="Settle up" />
       <h1 className="page-title mt-4">Record a payment</h1>
-      <div className="mt-6">{content()}</div>
+      <div className="mt-6">{children}</div>
     </main>
   );
 }
@@ -91,9 +119,11 @@ function PaymentForm({ path, data, from, to, onAlreadySaved }) {
       paidOn: form.paidOn,
       note: form.note,
     };
+    router.prefetch(`${path}/settle`); // the next page, but not its data: nothing is saved yet
     try {
       const { payment } = await api(`${path}/settlements`, { method: "POST", body });
       setSavedMessage(savedText(payment, data));
+      await prepareData(path, `${path}/link`);
       router.replace(`${path}/settle`);
     } catch (problem) {
       if (problem.code !== "ALREADY_SAVED") throw problem; // the form shows it

@@ -11,6 +11,7 @@ import LoadStatus from "@/components/LoadStatus";
 import { api } from "@/lib/api";
 import { readDraft, removeDraft, saveDraft } from "@/lib/draft";
 import { emptyForm, hasTypedText } from "@/lib/expenseForm";
+import { prepareData } from "@/lib/nextPage";
 import { useLoad } from "@/lib/useLoad";
 
 export default function AddExpense({ groupId }) {
@@ -64,9 +65,11 @@ function NewExpense({ path, data }) {
 
   async function save(bill) {
     sending.current = true;
+    router.prefetch(path); // the next page, but not its data: nothing is saved yet
     try {
       await api(`${path}/expenses`, { method: "POST", body: { requestId, ...bill } });
       removeDraft(groupId);
+      await prepareData(path);
       router.replace(path);
     } catch (problem) {
       sending.current = false;

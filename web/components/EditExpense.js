@@ -10,6 +10,7 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import { api } from "@/lib/api";
 import { formOf } from "@/lib/expenseForm";
+import { prepareData } from "@/lib/nextPage";
 import { useLoad } from "@/lib/useLoad";
 
 // Why I cannot edit this bill. The keys are the error codes of the server.
@@ -24,18 +25,20 @@ export default function EditExpense({ groupId, expenseId }) {
   const router = useRouter();
   const groupPath = `/groups/${encodeURIComponent(groupId)}`;
   const path = `${groupPath}/expenses/${encodeURIComponent(expenseId)}`;
-  // No quiet refresh here. We send the version that was there when the page opened, so the
-  // server can see if somebody else changed the bill after that.
-  const { data, error, tryAgain } = useLoad(path);
+  // Only fresh data, and no quiet refresh. We send the version that was there when the page opened,
+  // so the server can see if somebody else changed the bill after that.
+  const { data, error, tryAgain } = useLoad(path, { fresh: true });
   const [stopped, setStopped] = useState(null); // the error that ends this edit
 
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
   if (error?.code === "EXPENSE_NOT_FOUND") return <ExpenseNotFound path={groupPath} />;
 
   async function save(bill) {
+    router.prefetch(path); // the next page, but not its data: nothing is saved yet
     try {
       const { version } = data.expense;
       await api(path, { method: "PATCH", body: { version, ...bill } });
+      await prepareData(path);
       router.replace(path);
     } catch (problem) {
       const isTheEnd = problem.code === "EDIT_CONFLICT" || problem.code in REASONS;
