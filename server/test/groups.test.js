@@ -64,7 +64,7 @@ function breakActivity(t) {
 // ---------- Making and reading ----------
 
 // The answer of GET /groups for a user without groups.
-const NO_GROUPS = { youGet: 0, youOwe: 0, groups: [] };
+const NO_GROUPS = { youGet: 0, youOwe: 0, lastNewsAt: null, groups: [] };
 
 test("make a group and read it back", async () => {
   const { user, cookie } = await signInTestUser();
@@ -116,6 +116,7 @@ test("the list shows my groups, newest change first", async () => {
   assert.deepEqual(res.data, {
     youGet: 0,
     youOwe: 0,
+    lastNewsAt: null, // I did everything myself
     groups: [
       { id: first.id, name: "First", memberCount: 4, ...noBills },
       { id: second.id, name: "Second", memberCount: 1, ...noBills },

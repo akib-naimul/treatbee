@@ -24,13 +24,12 @@ export function forgetAll() {
   answers.clear();
 }
 
-// Forget one group: "/groups/ID" and everything below it. Also the list of all my groups,
-// because this group is in it. `path` can be any path of the group.
+// Forget one group: "/groups/ID" and everything below it. Also the list of all my groups and
+// "Activity", because this group is in them. `path` can be any path of the group.
 export function forgetGroup(path) {
   const groupPath = path.split("/").slice(0, 3).join("/"); // "/groups/ID/link" -> "/groups/ID"
   for (const key of answers.keys()) {
-    if (key === "/groups" || key === groupPath || key.startsWith(`${groupPath}/`)) {
-      answers.delete(key);
-    }
+    const hasAllGroups = key === "/groups" || key.startsWith("/activity");
+    if (hasAllGroups || key === groupPath || key.startsWith(`${groupPath}/`)) answers.delete(key);
   }
 }

@@ -8,6 +8,7 @@ import LoadStatus from "@/components/LoadStatus";
 import { api } from "@/lib/api";
 import { removeAllDrafts } from "@/lib/draft";
 import { prepareData } from "@/lib/nextPage";
+import { removeSeenTime } from "@/lib/seenTime";
 import { useSignedInUser } from "@/lib/useLoad";
 
 export default function Profile() {
@@ -22,6 +23,7 @@ export default function Profile() {
     try {
       await api("/auth/logout", { method: "POST" }); // this also forgets all answers
       removeAllDrafts(); // the next person on this phone must not see my bills
+      removeSeenTime();
       await prepareData("/auth/me");
       router.replace("/"); // the button stays off until the home page opens
     } catch (problem) {

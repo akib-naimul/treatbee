@@ -145,9 +145,14 @@ function getAllMembers(groupId) {
   return Member.find({ groupId }).sort({ _id: 1 });
 }
 
+// Me in each of my groups. In a group that I left, I do not see anything any more.
+function findMyMembers(user) {
+  return Member.find({ userId: user._id, status: "active" });
+}
+
 // My groups, newest change first, each with my balance and the payments that wait for me.
-async function getMyGroups(user) {
-  const myMembers = await Member.find({ userId: user._id, status: "active" });
+// `myMembers` comes from findMyMembers.
+async function getMyGroups(myMembers) {
   const inMyGroups = { groupId: { $in: myMembers.map((member) => member.groupId) } };
 
   // One query for all groups, not one for each group. The members come after the bills
@@ -186,6 +191,7 @@ module.exports = {
   addMember,
   getMembers,
   getAllMembers,
+  findMyMembers,
   getMyGroups,
   // Also used in join.js, expenses.js and payments.js:
   lockActiveGroup,

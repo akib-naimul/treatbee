@@ -3,6 +3,7 @@ const cookieParser = require("cookie-parser");
 const healthRoutes = require("./routes/health");
 const authRoutes = require("./routes/auth");
 const groupRoutes = require("./routes/groups");
+const activityRoutes = require("./routes/activity");
 const joinRoutes = require("./routes/join");
 const checkProxy = require("./middleware/checkProxy");
 const checkOrigin = require("./middleware/checkOrigin");
@@ -19,6 +20,7 @@ app.use(cookieParser()); // read cookies into req.cookies
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/groups", groupRoutes);
+app.use("/api/activity", activityRoutes);
 app.use("/api/join", joinRoutes);
 
 // These two must stay last.

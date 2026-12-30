@@ -15,14 +15,14 @@ export default function PrivacyPage() {
   return (
     <main className="page">
       <h1 className="page-title">Privacy</h1>
-      <p className="mt-2">Last updated: 29 December 2026</p>
+      <p className="mt-2">Last updated: 30 December 2026</p>
 
       <Section title="What we keep">
         <p>Your name and your email.</p>
         <p>If you use Google, also the link to your photo and your Google account id.</p>
         <p>
           The names of your groups, the names you type for other people, the bills, the payments,
-          and a history of changes in each group. For each bill we keep the title, the amount, the
+          and a history of what happened in each group. For each bill we keep the title, the amount, the
           date, the note, who paid and each person&apos;s share. Only people in a group can see all
           of it.
         </p>
@@ -35,6 +35,11 @@ export default function PrivacyPage() {
           When someone changes a bill, we keep the old and the new values, who changed it and when.
           A deleted bill is hidden, not erased. It can be restored for 30 days, and we keep it after
           that too.
+        </p>
+        <p>
+          The history also says who made the group, who added, joined or disconnected a person, who
+          made a new invite link, and when. Everybody in the group can read it on the page
+          &quot;Activity&quot;.
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
@@ -88,6 +93,14 @@ export default function PrivacyPage() {
           A bill that you have not saved yet stays on this phone for up to 7 days, so a weak
           connection does not lose it. We remove it when you save the bill or sign out. If it is
           older than 7 days, we remove it the next time you open your groups.
+        </p>
+      </Section>
+
+      <Section title="What is new for you">
+        <p>
+          To mark what is new, this phone keeps when you last opened &quot;Activity&quot;: the time
+          of the newest line you saw there. It keeps only this time, no names and no amounts. We
+          remove it when you sign out.
         </p>
       </Section>
 
