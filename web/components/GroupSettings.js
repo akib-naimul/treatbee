@@ -1,7 +1,7 @@
 "use client"; // this part runs in the browser
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
 import BackLink from "@/components/BackLink";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -31,15 +31,8 @@ export default function GroupSettings({ groupId }) {
   const [deleting, setDeleting] = useState(false); // true while I delete the group
   const [saves, setSaves] = useState(0); // the form starts fresh after every saved name
 
-  // The group is gone, so its unsaved bill must not stay on this phone. Also if only the answer
-  // of the server got lost, or if I deleted the group in another tab.
-  const isGone = error?.code === "GROUP_NOT_FOUND";
-  useEffect(() => {
-    if (isGone) removeDraft(groupId);
-  }, [isGone, groupId]);
-
   // While I am deleting, "not found" is normal.
-  if (isGone && !deleting) return <GroupNotFound />;
+  if (error?.code === "GROUP_NOT_FOUND" && !deleting) return <GroupNotFound />;
 
   if (!data) {
     return (

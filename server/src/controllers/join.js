@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const { z } = require("zod");
-const { getMembers } = require("../services/groups");
+const { getAllMembers } = require("../services/groups");
 const { findGroupByToken, joinGroup } = require("../services/join");
 const { findUserByToken } = require("../services/sessions");
 const { COOKIE_NAME } = require("../lib/sessionCookie");
@@ -9,33 +9,43 @@ const { toPublicMember } = require("../lib/publicMember");
 
 const PICK_ONE = "Please pick your name from the list, or type a new name.";
 
-// { memberId } for a name from the list, or { name } for a new person. Never both.
+// { memberId } for a name from the list, or { name } for a new person. Never both. Who left this
+// group before sends { comeBack: true }, and also { name } if the old name is taken now.
 const joinInput = z
   .object(
     {
       memberId: z.string(PICK_ONE).refine(mongoose.isValidObjectId, PICK_ONE).optional(),
       name: myName.optional(),
+      comeBack: z.literal(true, PICK_ONE).optional(),
     },
     PICK_ONE,
   )
-  .refine(({ memberId, name }) => (memberId === undefined) !== (name === undefined), PICK_ONE);
+  .refine(
+    ({ memberId, name, comeBack }) =>
+      comeBack ? memberId === undefined : (memberId === undefined) !== (name === undefined),
+    PICK_ONE,
+  );
 
 // What a friend sees after opening the link. No sign-in needed, so we pick the
 // fields one by one: no group id, userId, email or token.
 async function getJoin(req, res) {
   const group = await findGroupByToken(req.params.token);
-  const members = await getMembers(group._id);
-  const owner = members.find((member) => member._id.equals(group.ownerMemberId));
+  const allMembers = await getAllMembers(group._id); // also people who left
+  const members = allMembers.filter((member) => member.status === "active");
+  const owner = allMembers.find((member) => member._id.equals(group.ownerMemberId));
 
-  // Signed in and already in the group? Then the page can open the group.
+  // Signed in and already in the group? Then the page can open the group. And who left it can
+  // come back with the old name.
   const user = await findUserByToken(req.cookies[COOKIE_NAME]);
-  const isMember = user !== null && members.some((member) => user._id.equals(member.userId));
+  const me = user && allMembers.find((member) => user._id.equals(member.userId));
 
   res.json({
     group: { name: group.name, status: group.status },
-    startedBy: owner.name,
+    // The first person ever. null if somebody else takes care of the group now.
+    startedBy: owner === allMembers[0] ? owner.name : null,
     people: members.map(toPublicMember),
-    myGroupId: isMember ? group.id : null,
+    myGroupId: me?.status === "active" ? group.id : null,
+    leftAs: me?.status === "left" ? me.name : null,
   });
 }
 

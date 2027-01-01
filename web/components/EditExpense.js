@@ -10,6 +10,7 @@ import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
 import { api } from "@/lib/api";
 import { formOf } from "@/lib/expenseForm";
+import { frozenText, peopleOfBill } from "@/lib/expenses";
 import { prepareData } from "@/lib/nextPage";
 import { useLoad } from "@/lib/useLoad";
 
@@ -18,7 +19,7 @@ const REASONS = {
   EXPENSE_NOT_FOUND: "This bill is deleted, so nobody can edit it.",
   GROUP_CLOSED: "This group is closed, so nobody can edit its bills.",
   NOT_ALLOWED:
-    "Only the person who added or paid this bill, or who started the group, can edit it.",
+    "Only the person who added or paid this bill, or who takes care of the group, can edit it.",
 };
 
 export default function EditExpense({ groupId, expenseId }) {
@@ -41,7 +42,8 @@ export default function EditExpense({ groupId, expenseId }) {
       await prepareData(path);
       router.replace(path);
     } catch (problem) {
-      const isTheEnd = problem.code === "EDIT_CONFLICT" || problem.code in REASONS;
+      const isTheEnd =
+        ["EDIT_CONFLICT", "PERSON_LEFT"].includes(problem.code) || problem.code in REASONS;
       if (!isTheEnd) throw problem; // the form shows it, and I can try again
       setStopped(problem);
     }
@@ -60,6 +62,13 @@ export default function EditExpense({ groupId, expenseId }) {
         />
       );
     }
+
+    // Somebody on this bill left. Maybe before I opened this page, or while I was typing.
+    const frozen =
+      stopped?.code === "PERSON_LEFT"
+        ? stopped.message
+        : frozenText(peopleOfBill(data.expense), "bill", data);
+    if (frozen) return <FormMessage message={frozen} href={path} linkText="Go to the bill" />;
 
     const { group, members, expense } = data;
     let reason = stopped?.code;

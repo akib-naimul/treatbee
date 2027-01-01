@@ -3,7 +3,7 @@
 
 const billFields = ({ title, amount }) => ({ title, amount });
 const paymentFields = ({ from, to, amount }) => ({ from, to, amount });
-const groupFields = ({ name }) => ({ name });
+const nameFields = ({ name }) => ({ name });
 
 // The old and the new values that the sentence needs. Most lines about people and groups need none.
 function toPublicValues({ type, before, after }) {
@@ -11,7 +11,9 @@ function toPublicValues({ type, before, after }) {
     return { before: before && billFields(before), after: after && billFields(after) };
   }
   if (type.startsWith("payment_")) return { after: paymentFields(after) };
-  if (type === "group_renamed") return { before: groupFields(before), after: groupFields(after) };
+  if (type === "group_renamed" || type === "member_renamed") {
+    return { before: nameFields(before), after: nameFields(after) };
+  }
   return {};
 }
 

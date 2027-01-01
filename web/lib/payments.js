@@ -1,6 +1,6 @@
 // Small texts about payments, used on every page that shows a payment.
 import { dayName, momentDay, shortDate } from "@/lib/dates";
-import { nameOf, smallName } from "@/lib/expenses";
+import { findLeft, nameOf, smallName } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 
 // The ways to pay, in the order of the buttons. The ids are the same as on the server.
@@ -35,8 +35,14 @@ export const byText = (payment) => `By ${findMethod(payment).word}, ${dayName(pa
 export const hasJoined = (memberId, { members }) =>
   members.find((member) => member.id === memberId)?.joined;
 
+// Does this payment still wait for an answer that can come? Not if the receiver has not joined,
+// and not if one of the two left.
+export const isWaiting = ({ status, from, to }, data) =>
+  status === "pending" && hasJoined(to, data) && !findLeft([from, to], data);
+
 // Why a payment is still pending.
-export function waitingText({ to }, data) {
+export function waitingText({ from, to }, data) {
+  if (findLeft([from, to], data)) return "Nobody confirmed this";
   if (!hasJoined(to, data)) return `${nameOf(to, data)} isn't on Treatbee yet`;
   return `Waiting for ${smallName(to, data)} to confirm`;
 }

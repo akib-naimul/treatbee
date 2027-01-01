@@ -105,6 +105,7 @@ test("full flow: look signed out, sign in, take Rafi, see the group", async () =
       { id: sadiaId, name: "Sadia", joined: false },
     ],
     myGroupId: null,
+    leftAs: null,
   });
 
   // Signed in, but not in the group yet.
@@ -495,7 +496,7 @@ test("people who cannot be disconnected", async () => {
   await Member.updateOne({ _id: sadiaId }, { status: "left" });
   const before = await snapshot(group.id);
 
-  const message = "The person who started the group cannot be disconnected.";
+  const message = "The person who takes care of the group cannot be disconnected.";
   const tryIt = (memberId) => disconnect(group.cookie, group.id, memberId);
   assertError(await tryIt(group.ownerId), 409, "OWNER_MUST_STAY", message);
   assertError(await tryIt(rafiId), 409, "NOT_JOINED");

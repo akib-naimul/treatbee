@@ -37,14 +37,20 @@ export default function PrivacyPage() {
           that too, as long as the group is there.
         </p>
         <p>
-          The history also says who made, renamed, closed or opened the group, who added, joined or
-          disconnected a person, who made a new invite link, and when. Everybody in the group can read it on the page
-          &quot;Activity&quot;.
+          The history also says who made, renamed, closed or opened the group, who added, renamed,
+          disconnected, removed or brought back a person, who joined, left or came back, who takes
+          care of the group, who made a new invite link, and when. Everybody in the group can read it
+          on the page &quot;Activity&quot;.
         </p>
         <p>
-          A closed group stays here, and the people in it can still read it. The person who started a
-          group can also delete it, if nobody else has joined. Then we erase the group with the names
-          in it, its bills, its payments and its history.
+          If you leave a group, or somebody removes you, you cannot see it any more. Your name stays
+          in its old bills and its history, because the numbers of the others need it. We also
+          remember that it was you, so you can come back with the invite link.
+        </p>
+        <p>
+          A closed group stays here, and the people in it can still read it. The person who takes
+          care of a group can also delete it, if nobody else has joined. Then we erase the group
+          with the names in it, its bills, its payments and its history.
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
@@ -96,8 +102,8 @@ export default function PrivacyPage() {
       <Section title="Unsaved bills">
         <p>
           A bill that you have not saved yet stays on this phone for up to 7 days, so a weak
-          connection does not lose it. We remove it when you save the bill, delete the group or sign
-          out. If it is older than 7 days, we remove it the next time you open your groups.
+          connection does not lose it. We remove it when you save the bill, leave or delete the group,
+          or sign out. If it is older than 7 days, we remove it the next time you open your groups.
         </p>
       </Section>
 

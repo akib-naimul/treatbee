@@ -7,7 +7,7 @@ import BottomBar from "@/components/BottomBar";
 import LoadStatus from "@/components/LoadStatus";
 import NewsDot from "@/components/NewsDot";
 import PersonCircle from "@/components/PersonCircle";
-import { lineHref, lineText, newestTime, toBlocks } from "@/lib/activity";
+import { lineHref, lineText, newestTime, personOfLine, toBlocks } from "@/lib/activity";
 import { addPath } from "@/lib/addPath";
 import { clockText } from "@/lib/dates";
 import { nameOf } from "@/lib/expenses";
@@ -121,16 +121,17 @@ function ActivityList({ newest }) {
 
 // One line. The whole row is a link.
 function ActivityRow({ line, group, href, isNew }) {
-  const { id, actorMemberId, createdAt } = line;
-  const actor = group.members.find((member) => member.id === actorMemberId);
+  const { id, createdAt } = line;
+  const personId = personOfLine(line);
+  const person = group.members.find((member) => member.id === personId);
 
   return (
     <li>
       <Link id={`line-${id}`} href={href} className="row-link flex items-start gap-3 py-3">
         <PersonCircle
-          name={actor?.name || nameOf(actorMemberId, group)}
-          isMe={actorMemberId === group.myMemberId}
-          joined={actor?.joined}
+          name={person?.name || nameOf(personId, group)}
+          isMe={personId === group.myMemberId}
+          joined={person?.joined}
         />
         <div className="min-w-0 flex-1">
           <p className="row-title leading-snug font-bold wrap-anywhere">{lineText(line, group)}</p>

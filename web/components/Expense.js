@@ -11,7 +11,15 @@ import LoadStatus from "@/components/LoadStatus";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
 import { timeText } from "@/lib/dates";
-import { askText, nameOf, paidText, treatText } from "@/lib/expenses";
+import {
+  askText,
+  findPerson,
+  frozenText,
+  nameOf,
+  paidText,
+  peopleOfBill,
+  treatText,
+} from "@/lib/expenses";
 import { historyTexts } from "@/lib/history";
 import { formatTaka } from "@/lib/money";
 import { useLoad } from "@/lib/useLoad";
@@ -50,6 +58,7 @@ export default function Expense({ groupId, expenseId }) {
     title.current?.focus();
   }
 
+  const frozen = frozenText(peopleOfBill(expense), "bill", data);
   const amount = formatTaka(expense.amount);
   // Long amounts get smaller, so they always fit on one line.
   const amountSize = `${Math.min(4, 26 / amount.length)}rem`;
@@ -71,6 +80,7 @@ export default function Expense({ groupId, expenseId }) {
         <div>
           <div role="status">
             {expense.deletedAt && <p className="mt-4 font-bold">This bill is deleted.</p>}
+            {frozen && <p className="mt-4 font-bold wrap-anywhere">{frozen}</p>}
           </div>
           {expense.canRestore && <RestoreButton onRestore={() => send("POST", `${path}/restore`)} />}
 
@@ -145,15 +155,15 @@ export default function Expense({ groupId, expenseId }) {
 
 // One person with an amount. `row` is { memberId, amount }.
 function MoneyRow({ row, data, text }) {
-  const member = data.members.find(({ id }) => id === row.memberId);
+  const person = findPerson(row.memberId, data);
   const name = nameOf(row.memberId, data);
   return (
     <PersonRow
-      name={member?.name || name}
+      name={person?.name || name}
       title={name}
       text={text}
       isMe={row.memberId === data.myMemberId}
-      joined={member?.joined}
+      joined={person?.joined}
     >
       <p className="shrink-0 font-display text-xl font-bold">{formatTaka(row.amount)}</p>
     </PersonRow>

@@ -1,3 +1,4 @@
+const { getLeftIds, hasLeft, peopleOfPayment } = require("../lib/leftPeople");
 const { computeBalances } = require("../lib/money");
 
 // The balance of every person in one group: { memberId: amount }.
@@ -17,18 +18,26 @@ function getBalances(members, expenses, payments) {
   return balances;
 }
 
-// "All square": there was something to share, nobody owes anything, and nobody still has to
-// answer. A person who has not joined cannot answer, so we do not wait for them.
-function getIsAllSquare(members, expenses, payments, balances) {
-  const canAnswer = members
-    .filter((member) => member.status === "active" && member.userId !== null)
-    .map((member) => member.id);
-  const isWaiting = payments.some(
-    (payment) => payment.status === "pending" && canAnswer.includes(String(payment.to)),
-  );
-  return (
-    expenses.length > 0 && Object.values(balances).every((amount) => amount === 0) && !isWaiting
+// The payments that still wait for somebody who can answer. A person who has not joined cannot
+// answer. And if one of the two people left, nobody can change the payment any more.
+function getWaitingPayments(members, payments) {
+  const leftIds = getLeftIds(members);
+  const joinedIds = members.filter((member) => member.userId !== null).map((member) => member.id);
+  return payments.filter(
+    (payment) =>
+      payment.status === "pending" &&
+      joinedIds.includes(String(payment.to)) &&
+      !hasLeft(peopleOfPayment(payment), leftIds),
   );
 }
 
-module.exports = { getBalances, getIsAllSquare };
+// "All square": there was something to share, nobody owes anything, and nobody still has to answer.
+function getIsAllSquare(members, expenses, payments, balances) {
+  return (
+    expenses.length > 0 &&
+    Object.values(balances).every((amount) => amount === 0) &&
+    getWaitingPayments(members, payments).length === 0
+  );
+}
+
+module.exports = { getBalances, getWaitingPayments, getIsAllSquare };

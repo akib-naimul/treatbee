@@ -8,7 +8,7 @@ export default function FormMessage({ message, text, href, linkText }) {
 
   return (
     <div className="one-column">
-      <p role="alert" className="font-bold">
+      <p role="alert" className="font-bold wrap-anywhere">
         {message}
       </p>
       {text && <p className="mt-2">{text}</p>}

@@ -17,7 +17,7 @@ import { useLoad } from "@/lib/useLoad";
 export default function AddExpense({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
   // Fresh data keeps the shares right when a friend adds a bill or joins while I type.
-  const { data, error, tryAgain } = useLoad(path, { refresh: true });
+  const { data, error, tryAgain, askQuietly } = useLoad(path, { refresh: true });
 
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
   if (data?.group.status === "closed") return <GroupClosed path={path} name={data.group.name} />;
@@ -31,7 +31,7 @@ export default function AddExpense({ groupId }) {
       <h1 className="page-title mt-4">Add expense</h1>
       <div className="mt-6">
         {data ? (
-          <NewExpense path={path} data={data} />
+          <NewExpense path={path} data={data} loadAgain={() => askQuietly.current()} />
         ) : (
           <LoadStatus error={error} tryAgain={tryAgain} />
         )}
@@ -41,7 +41,7 @@ export default function AddExpense({ groupId }) {
 }
 
 // The form for a new bill, with a draft that stays on this phone until the bill is saved.
-function NewExpense({ path, data }) {
+function NewExpense({ path, data, loadAgain }) {
   const router = useRouter();
   const groupId = data.group.id;
 
@@ -73,6 +73,7 @@ function NewExpense({ path, data }) {
       router.replace(path);
     } catch (problem) {
       sending.current = false;
+      if (problem.code === "PERSON_NOT_IN_GROUP") loadAgain(); // somebody left while I was typing
       if (problem.code !== "ALREADY_SAVED") throw problem; // the form shows it
       // An earlier try did work, and only the answer got lost.
       removeDraft(groupId);

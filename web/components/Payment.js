@@ -13,7 +13,7 @@ import Message from "@/components/Message";
 import PayCircles from "@/components/PayCircles";
 import PersonCircle from "@/components/PersonCircle";
 import { api } from "@/lib/api";
-import { nameOf } from "@/lib/expenses";
+import { frozenText, nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 import { prepareData } from "@/lib/nextPage";
 import { mayRecord } from "@/lib/paymentForm";
@@ -96,7 +96,7 @@ function Question({ payment, data, path, onSend }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const payer = data.members.find(({ id }) => id === payment.from); // not there if the person left
+  const payer = data.members.find(({ id }) => id === payment.from);
   const name = nameOf(payment.from, data);
   // Only a person with an account sees the "no" in the app.
   const payerSeesIt = hasJoined(payment.from, data);
@@ -197,6 +197,8 @@ function Details({ payment, data, path, onSend }) {
   const mustCheck =
     status === "rejected" && isMine && group.status !== "closed" && mayRecord(payment, data);
   const what = `${paidWhomText(payment, data)} ${formatTaka(payment.amount)}`;
+  // A rejected payment never changes, so there it needs no reason.
+  const frozen = status === "rejected" ? "" : frozenText([from, to], "payment", data);
 
   return (
     <>
@@ -207,6 +209,7 @@ function Details({ payment, data, path, onSend }) {
       <p role="status" className="mt-6 text-lg font-bold wrap-anywhere">
         {statusText(payment, data)}
       </p>
+      {frozen && <p className="mt-2 wrap-anywhere">{frozen}</p>}
 
       {mustCheck && (
         <>

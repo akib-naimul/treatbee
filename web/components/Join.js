@@ -7,6 +7,7 @@ import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
 import PersonCircle from "@/components/PersonCircle";
 import PersonRow from "@/components/PersonRow";
+import WelcomeBack from "@/components/WelcomeBack";
 import { api } from "@/lib/api";
 import { prepareData } from "@/lib/nextPage";
 import { clearPendingJoin, readPendingJoin, savePendingJoin } from "@/lib/pendingJoin";
@@ -24,12 +25,20 @@ export default function Join({ token }) {
   const myGroupId = data?.myGroupId;
   const linkIsDead = error?.code === "LINK_NOT_FOUND";
   const isClosed = data?.group.status === "closed";
+  const leftAs = data?.leftAs; // the name I had, if I left this group
 
   useEffect(() => {
-    // Nothing to join here, so a saved choice is not needed any more.
-    if (myGroupId || linkIsDead || isClosed) clearPendingJoin();
+    // No name to pick here, so a saved choice is not needed any more.
+    if (myGroupId || linkIsDead || isClosed || leftAs) clearPendingJoin();
     if (myGroupId) router.replace(`/groups/${myGroupId}`); // I am already in this group
-  }, [myGroupId, linkIsDead, isClosed, router]);
+  }, [myGroupId, linkIsDead, isClosed, leftAs, router]);
+
+  // After joining.
+  async function openGroup(groupPath) {
+    router.prefetch(groupPath);
+    await prepareData(groupPath);
+    router.replace(groupPath);
+  }
 
   if (linkIsDead) {
     return (
@@ -68,16 +77,31 @@ export default function Join({ token }) {
           <p className="mt-6">You&apos;re invited to</p>
           <h1 className="page-title wrap-anywhere">{group.name}</h1>
           <p className="mt-2 wrap-anywhere">
-            {people.length === 1 ? "1 person" : `${people.length} people`}. Started by {startedBy}.
+            {people.length === 1 ? "1 person" : `${people.length} people`}.{" "}
+            {startedBy && `Started by ${startedBy}.`}
           </p>
         </div>
       </header>
 
       <main className="page pt-8">
-        {isClosed ? (
-          <ClosedGroup people={people} />
-        ) : (
-          <JoinForm token={token} path={path} people={people} loadAgain={tryAgain} />
+        {isClosed && <ClosedGroup people={people} />}
+        {!isClosed && leftAs && (
+          <WelcomeBack
+            token={token}
+            name={leftAs}
+            people={people}
+            openGroup={openGroup}
+            loadAgain={tryAgain}
+          />
+        )}
+        {!isClosed && !leftAs && (
+          <JoinForm
+            token={token}
+            path={path}
+            people={people}
+            openGroup={openGroup}
+            loadAgain={tryAgain}
+          />
         )}
       </main>
     </>
@@ -103,7 +127,7 @@ function ClosedGroup({ people }) {
   );
 }
 
-function JoinForm({ token, path, people, loadAgain }) {
+function JoinForm({ token, path, people, openGroup, loadAgain }) {
   const router = useRouter();
   // The choice from before the sign-in, or null.
   const [saved] = useState(() => readPendingJoin(token));
@@ -132,12 +156,6 @@ function JoinForm({ token, path, people, loadAgain }) {
     api(path, { method: "POST", body })
       .then(({ groupId }) => openGroup(`/groups/${groupId}`)) // stay busy until it opens
       .catch((problem) => showProblem(problem, body, from));
-  }
-
-  async function openGroup(groupPath) {
-    router.prefetch(groupPath);
-    await prepareData(groupPath);
-    router.replace(groupPath);
   }
 
   function showProblem(problem, body, from) {

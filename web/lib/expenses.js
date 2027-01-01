@@ -2,10 +2,20 @@
 import { dayName } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 
-// The name of a member, or "You" for me.
-export function nameOf(memberId, { members, myMemberId }) {
-  if (memberId === myMemberId) return "You";
-  return members.find((member) => member.id === memberId)?.name || "Someone";
+// A person of the group, also somebody who left. "Activity" has no formerMembers: there
+// `members` has everybody.
+export const findPerson = (memberId, { members, formerMembers = [] }) =>
+  [...members, ...formerMembers].find((person) => person.id === memberId);
+
+// The first one of these people who left the group, if there is one.
+export const findLeft = (memberIds, { formerMembers = [] }) =>
+  formerMembers.find((person) => memberIds.includes(person.id));
+
+// The name of a person, "You" for me, or "Nusrat (left)" for somebody who left.
+export function nameOf(memberId, data) {
+  if (memberId === data.myMemberId) return "You";
+  const name = findPerson(memberId, data)?.name || "Someone";
+  return findLeft([memberId], data) ? `${name} (left)` : name;
 }
 
 // The same inside a sentence: "you", not "You".
@@ -13,6 +23,16 @@ export function smallName(memberId, data) {
   const name = nameOf(memberId, data);
   return name === "You" ? "you" : name;
 }
+
+// Why a bill or a payment can never change now, or "". A person who left must stay at 0.
+// `what` is "bill" or "payment". The server says the same.
+export function frozenText(memberIds, what, data) {
+  const person = findLeft(memberIds, data);
+  return person ? `${person.name} has left the group, so this ${what} cannot change any more.` : "";
+}
+
+export const peopleOfBill = ({ payers, splits }) =>
+  [...payers, ...splits].map((row) => row.memberId);
 
 // "You paid, today" or "Rafi and 1 more paid, yesterday"
 export function paidText({ payers, date }, group) {

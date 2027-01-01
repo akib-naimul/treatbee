@@ -1,3 +1,5 @@
+const { hasLeft, peopleOfPayment } = require("./leftPeople");
+
 // Who may do what with a payment. These functions only look, they change nothing.
 // `actor` is the member who wants to do something.
 
@@ -26,12 +28,16 @@ function couldDo(action, actor, payment) {
   return isReceiver(actor, payment) || (action === "cancel" && isPayerOrRecorder(actor, payment));
 }
 
-// For the page: show "I got it" and "I did not get it"? In a closed group nothing can change.
-const canConfirm = (group, actor, payment) =>
-  group.status === "active" && mayDo("confirm", actor, payment);
+// In a closed group nothing can change, and also nothing with somebody who left.
+const canChange = (group, payment, leftIds) =>
+  group.status === "active" && !hasLeft(peopleOfPayment(payment), leftIds);
+
+// For the page: show "I got it" and "I did not get it"? `leftIds` comes from getLeftIds.
+const canConfirm = (group, actor, payment, leftIds) =>
+  canChange(group, payment, leftIds) && mayDo("confirm", actor, payment);
 
 // For the page: show "Cancel"?
-const canCancel = (group, actor, payment) =>
-  group.status === "active" && mayDo("cancel", actor, payment);
+const canCancel = (group, actor, payment, leftIds) =>
+  canChange(group, payment, leftIds) && mayDo("cancel", actor, payment);
 
 module.exports = { NEW_STATUS, mayDo, couldDo, canConfirm, canCancel };

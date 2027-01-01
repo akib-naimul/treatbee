@@ -407,7 +407,8 @@ test("the biggest and the smallest amount, a leap day, and the longest texts wor
 test("people who are not active members: PERSON_NOT_IN_GROUP", async () => {
   const group = await makeGroup(["You", "Rafi", "Sadia", "Tanvir"]);
   const otherGroup = await makeGroup();
-  const { id } = await add(group);
+  // A bill without Tanvir, because a bill with somebody who left can never change.
+  const { id } = await add(group, { people: [{ memberId: group.ids.You }] });
   await Member.updateOne({ _id: group.ids.Tanvir }, { status: "left" });
   const before = await snapshot(group);
 
@@ -671,6 +672,7 @@ test("one bill with its history, newest first", async () => {
     group: groupPage.group,
     myMemberId: You,
     members: groupPage.members,
+    formerMembers: [],
     expense: { ...edited.data.expense, splitSeed: 1, deletedAt: null, canRestore: false },
   });
 

@@ -3,8 +3,9 @@ const Activity = require("../models/Activity");
 const Expense = require("../models/Expense");
 const RuleError = require("../lib/RuleError");
 const formatTaka = require("../lib/formatTaka");
+const { hasLeft, peopleOfBill } = require("../lib/leftPeople");
 const { splitAmount } = require("../lib/money");
-const { getMembers, lockActiveGroup, saveActivity } = require("./groups");
+const { getMembers, lockActiveGroup, checkNobodyLeft, saveActivity } = require("./groups");
 
 const RESTORE_TIME = 30 * 24 * 60 * 60 * 1000; // 30 days
 // A bill that was deleted before this moment cannot be restored any more.
@@ -98,16 +99,22 @@ function mayChange(group, actor, expense) {
   );
 }
 
-// For the page: show "Edit" and "Delete"? In a closed group nobody can change a bill.
-const canEdit = (group, actor, expense) =>
-  !expense.deletedAt && group.status === "active" && mayChange(group, actor, expense);
+// In a closed group nobody can change a bill, and nobody can change a bill with somebody who
+// left. `leftIds` comes from getLeftIds.
+const canChange = (group, actor, expense, leftIds) =>
+  group.status === "active" &&
+  mayChange(group, actor, expense) &&
+  !hasLeft(peopleOfBill(expense), leftIds);
+
+// For the page: show "Edit" and "Delete"?
+const canEdit = (group, actor, expense, leftIds) =>
+  !expense.deletedAt && canChange(group, actor, expense, leftIds);
 
 // For the page: show "Restore"?
-const canRestore = (group, actor, expense) =>
+const canRestore = (group, actor, expense, leftIds) =>
   expense.deletedAt !== null &&
   expense.deletedAt >= restoreLimit() &&
-  group.status === "active" &&
-  mayChange(group, actor, expense);
+  canChange(group, actor, expense, leftIds);
 
 // Find a bill of this group. It can be a deleted one.
 async function findBill(group, expenseId, session = null) {
@@ -125,10 +132,16 @@ async function findBillToChange(group, actor, expenseId, session) {
     throw new RuleError(
       403,
       "NOT_ALLOWED",
-      "Only the person who added or paid this bill, or who started the group, can change it.",
+      "Only the person who added or paid this bill, or who takes care of the group, can change it.",
     );
   }
   return expense;
+}
+
+// Nobody else can change the group now, and this bill may change.
+async function lockForBill(group, actor, expense, session) {
+  await lockActiveGroup(group._id, actor, CLOSED_MESSAGE, session);
+  await checkNobodyLeft(group._id, peopleOfBill(expense), "bill", session);
 }
 
 const notFound = () => new RuleError(404, "EXPENSE_NOT_FOUND", "We could not find this bill.");
@@ -178,7 +191,7 @@ function addExpense(group, actor, { requestId, ...input }) {
       throw billError("ALREADY_SAVED", message, saved);
     }
 
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockActiveGroup(group._id, actor, CLOSED_MESSAGE, session);
     const splitSeed = await countExpenses(group._id, session);
     const expense = new Expense({
       ...(await makeBill(group._id, input, splitSeed, session)),
@@ -201,7 +214,7 @@ function editExpense(group, actor, expenseId, { version, ...input }) {
     // Nothing to change. For example, the same edit was saved before and only the answer got
     // lost. So trying again is not a conflict, and the history does not get a second line.
     if (isSameBill(expense, input)) return expense;
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockForBill(group, actor, expense, session);
 
     if (expense.version !== version) {
       const message = "Someone else changed this bill. Here is the newest version.";
@@ -224,7 +237,7 @@ function deleteExpense(group, actor, expenseId) {
   return mongoose.connection.transaction(async (session) => {
     const expense = await findBillToChange(group, actor, expenseId, session);
     if (expense.deletedAt) return expense; // already deleted
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockForBill(group, actor, expense, session);
 
     expense.deletedAt = new Date();
     await expense.save({ session });
@@ -237,7 +250,7 @@ function restoreExpense(group, actor, expenseId) {
   return mongoose.connection.transaction(async (session) => {
     const expense = await findBillToChange(group, actor, expenseId, session);
     if (!expense.deletedAt) return expense; // not deleted
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockForBill(group, actor, expense, session);
 
     if (expense.deletedAt < restoreLimit()) {
       throw new RuleError(409, "TOO_LATE", "You can restore a bill only for 30 days.");
