@@ -258,7 +258,7 @@ test("Home asks for the bills of all groups with one query", async (t) => {
   const members = t.mock.method(Member, "find");
   assert.equal((await readAll(me.cookie)).youGet, taka(200));
   assert.equal(find.mock.callCount(), 1);
-  assert.equal(members.mock.callCount(), 2); // my names, and everybody in my groups
+  assert.equal(members.mock.callCount(), 3); // my names, my merged names, and everybody in my groups
 });
 
 test("reading the people of a group uses an index", async () => {

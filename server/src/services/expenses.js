@@ -5,7 +5,13 @@ const RuleError = require("../lib/RuleError");
 const formatTaka = require("../lib/formatTaka");
 const { hasLeft, peopleOfBill } = require("../lib/leftPeople");
 const { splitAmount } = require("../lib/money");
-const { getMembers, lockActiveGroup, checkNobodyLeft, saveActivity } = require("./groups");
+const {
+  getMembers,
+  checkIsHere,
+  lockActiveGroup,
+  checkNobodyLeft,
+  saveActivity,
+} = require("./groups");
 
 const RESTORE_TIME = 30 * 24 * 60 * 60 * 1000; // 30 days
 // A bill that was deleted before this moment cannot be restored any more.
@@ -129,6 +135,7 @@ async function findBill(group, expenseId, session = null) {
 async function findBillToChange(group, actor, expenseId, session) {
   const expense = await findBill(group, expenseId, session);
   if (!mayChange(group, actor, expense)) {
+    await checkIsHere(actor, session); // maybe it is my bill, but my id is old after a merge
     throw new RuleError(
       403,
       "NOT_ALLOWED",

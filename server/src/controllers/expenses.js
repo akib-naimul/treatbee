@@ -22,7 +22,7 @@ const {
 const { getLeftIds } = require("../lib/leftPeople");
 const { toPublicExpense, toPublicHistory } = require("../lib/publicExpense");
 const { toPublicGroup } = require("../lib/publicGroup");
-const { toPublicMember } = require("../lib/publicMember");
+const { toPublicMember, toPublicMerged } = require("../lib/publicMember");
 
 // ---------- What the browser may send ----------
 
@@ -92,13 +92,17 @@ async function sendBillError(req, res, error) {
 async function getExpense(req, res) {
   const { group, member } = req;
   const expense = await findBill(group, req.params.expenseId);
-  const [people, history] = await Promise.all([getPeople(group._id, member), getHistory(expense)]);
+  const [people, history] = await Promise.all([
+    getPeople(group, member, { expenses: [expense] }),
+    getHistory(expense),
+  ]);
   const leftIds = getLeftIds(people.all);
   res.json({
     group: toPublicGroup(group),
     myMemberId: member.id,
     members: people.members.map(toPublicMember),
     formerMembers: people.formerMembers.map(toPublicMember),
+    mergedMembers: people.mergedMembers.map(toPublicMerged),
     expense: {
       ...toPublicExpense(expense, canEdit(group, member, expense, leftIds)),
       splitSeed: expense.splitSeed, // the edit page needs it to show the same shares

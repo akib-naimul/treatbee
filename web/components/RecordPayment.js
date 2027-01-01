@@ -101,7 +101,7 @@ function Page({ path, children }) {
 function PaymentForm({ path, data, from, to, loadAgain, onAlreadySaved }) {
   const router = useRouter();
   const [typed, setForm] = useState(() => startForm(from, to, data));
-  const form = withoutLeft(typed, data); // a person I picked can leave while I am typing
+  const form = withoutLeft(typed, data); // a person I picked can leave, or get merged
   // One id for this payment. Trying again sends the same one, so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
 
@@ -135,7 +135,8 @@ function PaymentForm({ path, data, from, to, loadAgain, onAlreadySaved }) {
       await prepareData(path, `${path}/link`);
       router.replace(`${path}/settle`);
     } catch (problem) {
-      if (problem.code === "PERSON_NOT_IN_GROUP") loadAgain(); // somebody left just now
+      // Somebody left or was merged just now.
+      if (["PERSON_NOT_IN_GROUP", "PEOPLE_MERGED"].includes(problem.code)) loadAgain();
       if (problem.code !== "ALREADY_SAVED") throw problem; // the form shows it
       onAlreadySaved(problem.message); // an earlier try did work, and only the answer got lost
     }

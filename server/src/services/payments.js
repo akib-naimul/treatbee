@@ -3,7 +3,13 @@ const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
 const { peopleOfPayment } = require("../lib/leftPeople");
 const { NEW_STATUS, mayDo, couldDo } = require("../lib/paymentRules");
-const { getMembers, lockActiveGroup, checkNobodyLeft, saveActivity } = require("./groups");
+const {
+  getMembers,
+  checkIsHere,
+  lockActiveGroup,
+  checkNobodyLeft,
+  saveActivity,
+} = require("./groups");
 
 const CLOSED_MESSAGE = "This group is closed, so nobody can add or change payments now.";
 
@@ -103,7 +109,10 @@ function changePayment(group, actor, paymentId, action) {
     const payment = await findPayment(group, paymentId, session);
     const newStatus = NEW_STATUS[action];
 
-    if (!couldDo(action, actor, payment)) throw notAllowed(notAllowedMessage(action, payment));
+    if (!couldDo(action, actor, payment)) {
+      await checkIsHere(actor, session); // maybe it is my payment, but my id is old after a merge
+      throw notAllowed(notAllowedMessage(action, payment));
+    }
     // Already done, for example after a double tap. The history does not get a second line.
     if (payment.status === newStatus) return payment;
     if (!mayDo(action, actor, payment)) {

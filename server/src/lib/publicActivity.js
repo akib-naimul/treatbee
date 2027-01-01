@@ -11,7 +11,7 @@ function toPublicValues({ type, before, after }) {
     return { before: before && billFields(before), after: after && billFields(after) };
   }
   if (type.startsWith("payment_")) return { after: paymentFields(after) };
-  if (type === "group_renamed" || type === "member_renamed") {
+  if (["group_renamed", "member_renamed", "people_merged"].includes(type)) {
     return { before: nameFields(before), after: nameFields(after) };
   }
   return {};

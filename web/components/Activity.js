@@ -10,7 +10,7 @@ import PersonCircle from "@/components/PersonCircle";
 import { lineHref, lineText, newestTime, personOfLine, toBlocks } from "@/lib/activity";
 import { addPath } from "@/lib/addPath";
 import { clockText } from "@/lib/dates";
-import { nameOf } from "@/lib/expenses";
+import { findMerged, findPerson, nameOf } from "@/lib/expenses";
 import { isNews, readSeenTime, saveSeenTime } from "@/lib/seenTime";
 import { useActivity } from "@/lib/useActivity";
 import { useLoad } from "@/lib/useLoad";
@@ -85,7 +85,9 @@ function ActivityList({ newest }) {
           <ul role="list" className="mt-2 divide-y divide-line">
             {block.lines.map((line) => {
               const group = groups[line.groupId];
-              const isMine = line.actorMemberId === group.myMemberId;
+              // Also what I did under a name that was merged into mine.
+              const actorId = findMerged(line.actorMemberId, group)?.mergedInto || line.actorMemberId;
+              const isMine = actorId === group.myMemberId;
               return (
                 <ActivityRow
                   key={line.id}
@@ -123,7 +125,7 @@ function ActivityList({ newest }) {
 function ActivityRow({ line, group, href, isNew }) {
   const { id, createdAt } = line;
   const personId = personOfLine(line);
-  const person = group.members.find((member) => member.id === personId);
+  const person = findPerson(personId, group);
 
   return (
     <li>

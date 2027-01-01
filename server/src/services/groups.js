@@ -5,12 +5,13 @@ const Activity = require("../models/Activity");
 const Expense = require("../models/Expense");
 const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
-const { getLeftIds } = require("../lib/leftPeople");
+const { getLeftIds, peopleOfBill, peopleOfPayment } = require("../lib/leftPeople");
 const { canConfirm } = require("../lib/paymentRules");
 const { getBalances } = require("./balances");
 const { replaceEmailName } = require("./users");
 
 const MAX_PEOPLE = 50; // in one group, including me
+const COUNTS = ["pending", "confirmed"]; // the payments that count in the balance
 const DUPLICATE = 11000; // MongoDB's code for "this value already exists"
 
 const nameTaken = (name) =>
@@ -28,6 +29,11 @@ const nameTaken = (name) =>
 const groupNotFound = () =>
   new RuleError(404, "GROUP_NOT_FOUND", "We could not find this group.");
 
+// Two people were merged into one while this request was on its way, so its ids are old.
+// The next try gets the new ones. It is not "not found": everybody is still in the group.
+const mergedJustNow = () =>
+  new RuleError(409, "PEOPLE_MERGED", "Two people were merged just now. Please try again.");
+
 // Add 1 to the version of a group. Do this first in a transaction: if two requests change
 // the same group at the same time, MongoDB makes one of them start again. So everything
 // we read after this is always right, also who the owner is.
@@ -40,13 +46,18 @@ async function lockGroup(groupId, actor, session) {
     { $inc: { version: 1 } },
     { session, returnDocument: "after" },
   );
-  const isHere = actor === null || (await isStillHere(actor, session));
-  if (!group || !isHere) throw groupNotFound();
+  if (!group) throw groupNotFound();
+  if (actor !== null) await checkIsHere(actor, session);
   return group;
 }
 
-const isStillHere = (actor, session) =>
-  Member.exists({ _id: actor._id, userId: actor.userId, status: "active" }).session(session);
+// Is this member still in the group, with the same user?
+async function checkIsHere(actor, session) {
+  const member = await Member.findById(actor._id).session(session);
+  if (member?.status === "merged") throw mergedJustNow();
+  const isHere = member?.status === "active" && actor.userId.equals(member.userId);
+  if (!isHere) throw groupNotFound();
+}
 
 // The same, but only for a group that is not closed. The error also undoes the new version.
 async function lockActiveGroup(groupId, actor, closedMessage, session) {
@@ -185,7 +196,8 @@ function addMember(groupId, actor, name) {
 // be the owner now, or I am not in it any more.
 async function findGroup(groupId, actor, session) {
   const group = await Group.findById(groupId).session(session);
-  if (!group || !(await isStillHere(actor, session))) throw groupNotFound();
+  if (!group) throw groupNotFound();
+  await checkIsHere(actor, session);
   return group;
 }
 
@@ -262,14 +274,29 @@ function getAllMembers(groupId) {
   return Member.find({ groupId }).sort({ _id: 1 });
 }
 
-// The people of a group for the page of `me`: everybody, and two lists. If I left while the
-// server was reading, I do not see the group any more.
-async function getPeople(groupId, me) {
-  const all = await getAllMembers(groupId);
-  const members = all.filter((member) => member.status === "active");
-  const formerMembers = all.filter((member) => member.status === "left");
+// The people of a group for the page of `me`: everybody, and a list for each status. If I left
+// while the server was reading, I do not see the group any more.
+async function getPeople(group, me, { expenses = [], payments = [] }) {
+  const all = await getAllMembers(group._id);
+  checkNoMerge(all, [group.ownerMemberId, me._id], expenses, payments);
+  const withStatus = (status) => all.filter((member) => member.status === status);
+  const members = withStatus("active");
   if (!members.some((member) => member.id === me.id)) throw groupNotFound();
-  return { all, members, formerMembers };
+  return { all, members, formerMembers: withStatus("left"), mergedMembers: withStatus("merged") };
+}
+
+// We read the people last. Is a merged person in something that we read before? Then the merge was
+// saved in between: one half is old and the other half is new, so the numbers can be wrong.
+// A payment that does not count can have a merged person, because those never change.
+function checkNoMerge(members, memberIds, expenses, payments) {
+  const merged = members.filter((member) => member.status === "merged").map((member) => member.id);
+  if (merged.length === 0) return;
+  const used = [
+    ...memberIds,
+    ...expenses.flatMap(peopleOfBill),
+    ...payments.filter(({ status }) => COUNTS.includes(status)).flatMap(peopleOfPayment),
+  ];
+  if (used.some((id) => merged.includes(String(id)))) throw mergedJustNow();
 }
 
 // Me in each of my groups. In a group that I left, I do not see anything any more.
@@ -299,6 +326,7 @@ async function getMyGroups(myMembers) {
     const payments = allPayments.filter(isHere);
     const members = allMembers.filter(isHere);
     const me = myMembers.find(isHere);
+    checkNoMerge(members, [me._id], expenses, payments);
     const leftIds = getLeftIds(members);
     const balances = getBalances(members, expenses, payments);
     const addedTimes = expenses.map((expense) => expense.createdAt.getTime());
@@ -324,9 +352,11 @@ module.exports = {
   getPeople,
   findMyMembers,
   getMyGroups,
-  // Also used in people.js, join.js, expenses.js and payments.js:
+  // Also used in people.js, merge.js, join.js, expenses.js and payments.js:
   nameTaken,
   groupNotFound,
+  COUNTS,
+  checkIsHere,
   findGroup,
   checkOwner,
   lockGroup,

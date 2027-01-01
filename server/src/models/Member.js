@@ -11,7 +11,7 @@ const memberSchema = new mongoose.Schema(
     // null means this person has not joined yet
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     status: { type: String, enum: ["active", "left", "merged"], default: "active" },
-    mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: "Member" }, // only after a merge
+    mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: "Member" }, // the one who stayed, only after a merge
   },
   { timestamps: true },
 );

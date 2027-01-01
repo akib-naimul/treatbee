@@ -15,10 +15,10 @@ import PersonCircle from "@/components/PersonCircle";
 import SaveButton from "@/components/SaveButton";
 import { api } from "@/lib/api";
 import { removeDraft } from "@/lib/draft";
-import { findPerson } from "@/lib/expenses";
+import { findMerged, findPerson } from "@/lib/expenses";
 import { checkName } from "@/lib/names";
 import { prepareData } from "@/lib/nextPage";
-import { balanceText, roleText, titleOf } from "@/lib/people";
+import { balanceText, mergedIntoText, roleText, titleOf } from "@/lib/people";
 import { setSavedMessage } from "@/lib/savedMessage";
 import { useLoad } from "@/lib/useLoad";
 import { useSaveForm } from "@/lib/useSaveForm";
@@ -47,7 +47,8 @@ export default function Person({ groupId, memberId }) {
   const person = findPerson(memberId, data);
   const isHere = data.members.some(({ id }) => id === memberId);
   if (!isHere) {
-    const gone = person ? `${person.name} has left this group.` : "We could not find this person.";
+    let gone = person ? `${person.name} has left this group.` : "We could not find this person.";
+    if (findMerged(memberId, data)) gone = mergedIntoText(person, data);
     return (
       <Page path={path}>
         {/* While I am leaving, this is me, and the next page opens in a moment. */}

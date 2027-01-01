@@ -1,6 +1,7 @@
 // The form of a bill without the screen: what is typed, what it means, and what is wrong.
 import { dayText } from "@/lib/dates";
 import { WRONG_NUMBER, amountProblem, dateProblem } from "@/lib/formProblems";
+import { findMerged } from "@/lib/expenses";
 import { MAX_AMOUNT, amountText, formatTaka, parseTaka, splitAmount } from "@/lib/money";
 
 export const MANY = "many"; // the payer when "More than one" is picked
@@ -12,6 +13,7 @@ export function emptyForm() {
   return {
     amount: "",
     title: "",
+    memberIds: [], // the people of the group at my last change. See withoutMerged.
     payer: "", // a member id or MANY. "" means me.
     paid: {}, // for "More than one": member id -> typed amount
     splitType: "equal",
@@ -36,6 +38,7 @@ export function formOf(expense, members) {
   return {
     amount: amountText(amount),
     title,
+    memberIds: [], // after a merge the server says that this form is too old
     payer: payers.length === 1 ? payers[0].memberId : MANY,
     paid: typedAmounts(payers),
     splitType: splitType === "treat" ? "equal" : splitType,
@@ -49,6 +52,43 @@ export function formOf(expense, members) {
     date,
     note,
   };
+}
+
+// Two people can be merged into one while I type, or while the draft waits on this phone. These are
+// the ones from the form who are somebody else now.
+export const findMergedSince = (form, data) =>
+  form.memberIds.map((id) => findMerged(id, data)).filter(Boolean);
+
+// The same form with the person who stayed. The page also says that somebody must check it.
+export function withoutMerged(form, data) {
+  return findMergedSince(form, data).reduce(moveToMerged, form);
+}
+
+function moveToMerged(form, { id: oldId, mergedInto: newId }) {
+  const weightOf = (id) => form.weights[id] ?? 1;
+  return {
+    ...form,
+    memberIds: form.memberIds.filter((id) => id !== oldId),
+    payer: form.payer === oldId ? newId : form.payer,
+    paid: moveAmount(form.paid, oldId, newId),
+    exact: moveAmount(form.exact, oldId, newId),
+    // In the bill if one of the two was in it.
+    leftOut: form.leftOut.filter(
+      (id) => id !== oldId && (id !== newId || form.leftOut.includes(oldId)),
+    ),
+    weights: { ...form.weights, [newId]: Math.max(weightOf(oldId), weightOf(newId)) },
+  };
+}
+
+// Both amounts together. If one of them is not an amount, we keep it: then the form says what is
+// wrong, because the amounts do not add up.
+function moveAmount(texts, oldId, newId) {
+  const { [oldId]: oldText = "", [newId]: newText = "", ...others } = texts;
+  if (oldText.trim() === "") return { ...others, [newId]: newText };
+  if (newText.trim() === "") return { ...others, [newId]: oldText };
+  const [a, b] = [parseTaka(oldText), parseTaka(newText)];
+  if (a === null) return { ...others, [newId]: oldText };
+  return { ...others, [newId]: b === null ? newText : amountText(a + b) };
 }
 
 // Did the user type something? If not, there is nothing to keep.
@@ -91,8 +131,11 @@ export function readForm(form, { members, myMemberId }, splitSeed) {
   const paid = readAmounts(members, form.paid);
   const hasManyPayers = form.payer === MANY;
   const isInGroup = members.some((member) => member.id === form.payer);
-  const payer = hasManyPayers || isInGroup ? form.payer : myMemberId;
-  const payers = hasManyPayers ? paid.rows : [{ memberId: payer, amount: total }];
+  // Somebody who is not in the group any more: nobody is picked. Never put in another person.
+  let payer = hasManyPayers || isInGroup ? form.payer : "";
+  if (form.payer === "") payer = myMemberId;
+  const onePayer = payer === "" ? [] : [{ memberId: payer, amount: total }];
+  const payers = hasManyPayers ? paid.rows : onePayer;
 
   // The people in this bill, always in the order of the members, like on the server.
   const exact = readAmounts(members, form.exact);
@@ -137,6 +180,7 @@ export function findProblems(form, bill, { members, myMemberId }) {
     }
   }
 
+  if (bill.payer === "") add("payer", "Please choose who paid.", `payer-${myMemberId}`);
   if (form.payer === MANY) {
     // I am the first one in this list.
     checkAmounts("paid", bill.paid, myMemberId, "Please enter how much each person paid.");

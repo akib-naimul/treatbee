@@ -7,7 +7,7 @@ import { formatTaka } from "@/lib/money";
 // ---------- One line ----------
 
 // What happened, in one sentence, like "Sadia added Seafood dinner, ৳4,850".
-// `group` has the names: { myMemberId, members }.
+// `group` has the names: { myMemberId, members, mergedMembers }.
 export function lineText({ type, actorMemberId, targetId, before, after }, group) {
   const who = nameOf(actorMemberId, group);
   if (type.startsWith("payment_")) return `${who} ${paymentText(type, actorMemberId, after, group)}`;
@@ -28,6 +28,9 @@ export function lineText({ type, actorMemberId, targetId, before, after }, group
   if (type === "member_removed") return `${who} removed ${target}`;
   if (type === "member_came_back") return `${who} came back`;
   if (type === "member_brought_back") return `${who} brought back ${target}`;
+  if (type === "people_merged") {
+    return `${who} merged two people: ${before.name} is now ${after.name}`;
+  }
   if (type === "owner_changed") {
     return `${nameOf(targetId, group)} ${target === "you" ? "take" : "takes"} care of the group now`;
   }
