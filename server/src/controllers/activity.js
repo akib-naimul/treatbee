@@ -2,7 +2,7 @@ const { z } = require("zod");
 const { getMyActivity } = require("../services/activity");
 const { sendInputError } = require("../lib/input");
 const { toPublicActivity } = require("../lib/publicActivity");
-const { toPublicMember } = require("../lib/publicMember");
+const { toPublicMember, toPublicMerged } = require("../lib/publicMember");
 
 // `before` is the id of the oldest line that the page has already.
 const listInput = z.object({
@@ -25,7 +25,8 @@ async function listActivity(req, res) {
       id: group.id,
       name: group.name,
       myMemberId: me.id,
-      members: members.map(toPublicMember),
+      members: members.filter((member) => member.status !== "merged").map(toPublicMember),
+      mergedMembers: members.filter((member) => member.status === "merged").map(toPublicMerged),
     })),
     hasMore,
   });

@@ -27,13 +27,24 @@ const {
 const isOwner = (group, member) => group.ownerMemberId.equals(member._id);
 const isJoined = (member) => member.status === "active" && member.userId !== null;
 
-// Find a person of this group, also somebody who left.
+// Find a person of this group, also somebody who left or was merged.
 async function findPerson(groupId, memberId, session) {
   const person =
     mongoose.isValidObjectId(memberId) &&
     (await Member.findOne({ _id: memberId, groupId }).session(session));
   if (!person) {
     throw new RuleError(404, "MEMBER_NOT_FOUND", "We could not find this person in the group.");
+  }
+  return person;
+}
+
+// The same, but not somebody who was merged with another person. That name is only there for the
+// old history, and nothing may happen with it any more.
+async function findPersonToChange(groupId, memberId, session) {
+  const person = await findPerson(groupId, memberId, session);
+  if (person.status === "merged") {
+    const message = `${person.name} was merged with another person, so this is not possible.`;
+    throw new RuleError(409, "ALREADY_MERGED", message);
   }
   return person;
 }
@@ -54,7 +65,7 @@ const savePersonActivity = (type, actor, person, change, session) =>
 function renameMember(groupId, actor, memberId, name) {
   return mongoose.connection.transaction(async (session) => {
     const group = await findGroup(groupId, actor, session);
-    const person = await findPerson(groupId, memberId, session);
+    const person = await findPersonToChange(groupId, memberId, session);
     checkMeOrOwner(group, actor, person);
     if (person.status === "left") {
       const message = `${person.name} has left the group, so the name cannot change now.`;
@@ -125,7 +136,7 @@ function checkNothingWaits(person, actor, members, payments) {
 function removeMember(groupId, actor, memberId, newOwnerId) {
   return mongoose.connection.transaction(async (session) => {
     const oldGroup = await findGroup(groupId, actor, session);
-    const person = await findPerson(groupId, memberId, session);
+    const person = await findPersonToChange(groupId, memberId, session);
     checkMeOrOwner(oldGroup, actor, person);
     if (person.status === "left") return person; // already done, for example after a double tap
 
@@ -168,7 +179,7 @@ function removeMember(groupId, actor, memberId, newOwnerId) {
 function bringBackMember(groupId, actor, memberId) {
   return mongoose.connection.transaction(async (session) => {
     checkOwner(await findGroup(groupId, actor, session), actor);
-    const person = await findPerson(groupId, memberId, session);
+    const person = await findPersonToChange(groupId, memberId, session);
     if (person.status === "active") return person; // already here
     if (person.userId !== null) {
       const message = `${person.name} can come back with the invite link.`;
@@ -189,4 +200,4 @@ function bringBackMember(groupId, actor, memberId) {
   });
 }
 
-module.exports = { renameMember, removeMember, bringBackMember };
+module.exports = { findPerson, renameMember, removeMember, bringBackMember };

@@ -73,7 +73,8 @@ function NewExpense({ path, data, loadAgain }) {
       router.replace(path);
     } catch (problem) {
       sending.current = false;
-      if (problem.code === "PERSON_NOT_IN_GROUP") loadAgain(); // somebody left while I was typing
+      // Somebody left or was merged while I was typing.
+      if (["PERSON_NOT_IN_GROUP", "PEOPLE_MERGED"].includes(problem.code)) loadAgain();
       if (problem.code !== "ALREADY_SAVED") throw problem; // the form shows it
       // An earlier try did work, and only the answer got lost.
       removeDraft(groupId);

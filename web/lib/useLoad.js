@@ -14,8 +14,10 @@ const IN_USE_FOR = 2 * 60 * 1000; // but only if somebody used the page in the l
 const USES = ["touchstart", "click", "keydown", "scroll"]; // what counts as using the page
 
 // Trying again can help only if the server is asleep (0) or has a problem (500 and up).
+// Or if two people were merged while the server was reading: then the next answer is right.
 // Not after 429 (too many requests): then the user must wait, as the message says.
-const canTryAgain = (problem) => problem.status === 0 || problem.status >= 500;
+const canTryAgain = (problem) =>
+  problem.status === 0 || problem.status >= 500 || problem.code === "PEOPLE_MERGED";
 
 // Load data from the API when the page opens. If it fails, keep trying for a while.
 // Example: const { data, error, tryAgain } = useLoad("/groups");

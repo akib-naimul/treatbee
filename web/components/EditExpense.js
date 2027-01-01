@@ -14,6 +14,10 @@ import { frozenText, peopleOfBill } from "@/lib/expenses";
 import { prepareData } from "@/lib/nextPage";
 import { useLoad } from "@/lib/useLoad";
 
+// After these errors the form is too old. Somebody else changed the bill, or a person in the form is
+// not in the group any more, for example after a merge.
+const TOO_OLD = ["EDIT_CONFLICT", "PERSON_NOT_IN_GROUP", "PEOPLE_MERGED"];
+
 // Why I cannot edit this bill. The keys are the error codes of the server.
 const REASONS = {
   EXPENSE_NOT_FOUND: "This bill is deleted, so nobody can edit it.",
@@ -43,7 +47,7 @@ export default function EditExpense({ groupId, expenseId }) {
       router.replace(path);
     } catch (problem) {
       const isTheEnd =
-        ["EDIT_CONFLICT", "PERSON_LEFT"].includes(problem.code) || problem.code in REASONS;
+        [...TOO_OLD, "PERSON_LEFT"].includes(problem.code) || problem.code in REASONS;
       if (!isTheEnd) throw problem; // the form shows it, and I can try again
       setStopped(problem);
     }
@@ -52,7 +56,7 @@ export default function EditExpense({ groupId, expenseId }) {
   function content() {
     if (!data) return <LoadStatus error={error} tryAgain={tryAgain} />;
 
-    if (stopped?.code === "EDIT_CONFLICT") {
+    if (TOO_OLD.includes(stopped?.code)) {
       return (
         <FormMessage
           message={stopped.message}

@@ -396,8 +396,9 @@ test("Home asks for the payments of all groups with one query, before the member
   const { data } = await call("GET", "/groups", { cookie: user.cookie });
   assert.deepEqual(data.groups.map((group) => group.toConfirm), [1, 1, 1]);
   assert.equal(data.youOwe, taka(300));
-  // The first one finds my own names. The last one finds everybody in my groups.
-  assert.deepEqual(queries, ["Member", "Expense", "Settlement", "Member"]);
+  // The first one finds my own names, and the second one my merged names, at the same time as the
+  // bills. The last one finds everybody in my groups.
+  assert.deepEqual(queries, ["Member", "Expense", "Member", "Settlement", "Member"]);
 });
 
 // ---------- Who may do what ----------

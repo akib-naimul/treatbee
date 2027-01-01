@@ -39,9 +39,13 @@ async function getMyActivity(user, before) {
 // When somebody else did something for the last time in one of my groups, or null.
 // `myMembers` comes from findMyMembers.
 async function getLastNewsAt(myMembers) {
+  const inMyGroups = { groupId: { $in: myMembers.map((member) => member.groupId) } };
+  const myIds = myMembers.map((member) => member._id);
+  // What I did under a name that was merged into mine is not news for me.
+  const myOldNames = await Member.find({ ...inMyGroups, mergedInto: { $in: myIds } }).select("_id");
   const line = await Activity.findOne({
-    groupId: { $in: myMembers.map((member) => member.groupId) },
-    actorMemberId: { $nin: myMembers.map((member) => member._id) },
+    ...inMyGroups,
+    actorMemberId: { $nin: [...myIds, ...myOldNames.map((member) => member._id)] },
   })
     .sort({ _id: -1 })
     .select("createdAt")

@@ -33,6 +33,9 @@ async function getJoin(req, res) {
   const allMembers = await getAllMembers(group._id); // also people who left
   const members = allMembers.filter((member) => member.status === "active");
   const owner = allMembers.find((member) => member._id.equals(group.ownerMemberId));
+  // The first person ever started the group. Maybe under a name that was merged into another one.
+  const [first] = allMembers;
+  const startedById = first.mergedInto || first._id;
 
   // Signed in and already in the group? Then the page can open the group. And who left it can
   // come back with the old name.
@@ -41,8 +44,8 @@ async function getJoin(req, res) {
 
   res.json({
     group: { name: group.name, status: group.status },
-    // The first person ever. null if somebody else takes care of the group now.
-    startedBy: owner === allMembers[0] ? owner.name : null,
+    // null if somebody else takes care of the group now.
+    startedBy: owner?._id.equals(startedById) ? owner.name : null,
     people: members.map(toPublicMember),
     myGroupId: me?.status === "active" ? group.id : null,
     leftAs: me?.status === "left" ? me.name : null,

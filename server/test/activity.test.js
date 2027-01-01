@@ -128,6 +128,7 @@ test("every kind of line, with only the fields that the page needs", async () =>
       name: "Cox's Bazar",
       myMemberId: ids.Nusrat,
       members: names.map((name) => ({ id: ids[name], name, joined: name !== "Sadia" })),
+      mergedMembers: [],
     },
   ]);
 

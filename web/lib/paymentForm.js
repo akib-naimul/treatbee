@@ -34,7 +34,7 @@ export function startForm(from, to, data) {
   };
 }
 
-// Somebody who left cannot be in a new payment, so then nobody is picked.
+// Somebody who left or was merged cannot be in a new payment, so then nobody is picked.
 export function withoutLeft(form, { members }) {
   const pickedId = (memberId) => (members.some(({ id }) => id === memberId) ? memberId : "");
   return { ...form, from: pickedId(form.from), to: pickedId(form.to) };

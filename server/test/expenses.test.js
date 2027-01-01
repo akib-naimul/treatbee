@@ -673,6 +673,7 @@ test("one bill with its history, newest first", async () => {
     myMemberId: You,
     members: groupPage.members,
     formerMembers: [],
+    mergedMembers: [],
     expense: { ...edited.data.expense, splitSeed: 1, deletedAt: null, canRestore: false },
   });
 

@@ -12,6 +12,7 @@ const {
 const { getBalances, getIsAllSquare } = require("../services/balances");
 const { resetLink, disconnectMember } = require("../services/join");
 const { renameMember, removeMember, bringBackMember } = require("../services/people");
+const { mergePeople } = require("../services/merge");
 const {
   canEdit,
   getExpenses,
@@ -20,13 +21,13 @@ const {
 } = require("../services/expenses");
 const { getPayments } = require("../services/payments");
 const { getLastNewsAt } = require("../services/activity");
-const { text, myName, requestId, sendInputError } = require("../lib/input");
+const { text, myName, requestId, memberId, sendInputError } = require("../lib/input");
 const { getLeftIds } = require("../lib/leftPeople");
 const { suggestPayments } = require("../lib/money");
 const { canConfirm, canCancel } = require("../lib/paymentRules");
 const { toPublicExpense } = require("../lib/publicExpense");
 const { toPublicGroup } = require("../lib/publicGroup");
-const { toPublicMember } = require("../lib/publicMember");
+const { toPublicMember, toPublicMerged } = require("../lib/publicMember");
 const { toPublicPayment } = require("../lib/publicPayment");
 
 // ---------- What the browser may send ----------
@@ -71,6 +72,11 @@ const removeMemberInput = z
   .object({ newOwnerId: z.string("Please send a valid person.").optional() })
   .optional();
 
+const mergeInput = z.object(
+  { keepId: memberId, removeId: memberId },
+  "Please choose two people from the group.",
+);
+
 // ---------- What we show to the browser ----------
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
@@ -82,17 +88,21 @@ async function readGroup(group, me) {
     getPayments(group._id),
   ]);
   // After the bills and payments: then everybody who is in one of them is also in this list.
-  const { all: allMembers, members, formerMembers } = await getPeople(group._id, me);
+  const people = await getPeople(group, me, { expenses, payments });
+  const allMembers = people.all;
   const leftIds = getLeftIds(allMembers);
   const balances = getBalances(allMembers, expenses, payments);
 
   return {
     group: toPublicGroup(group),
     myMemberId: me.id,
-    members: members.map(toPublicMember),
-    formerMembers: formerMembers.map(toPublicMember), // who left: their names are still in old bills
-    // Everybody, also people who left. Those are always at 0.
-    balances: allMembers.map(({ id }) => ({ memberId: id, amount: balances[id] })),
+    members: people.members.map(toPublicMember),
+    formerMembers: people.formerMembers.map(toPublicMember), // who left: still in old bills
+    mergedMembers: people.mergedMembers.map(toPublicMerged), // only in the old history
+    // Also people who left. Those are always at 0. A merged person is in no bill, so has no balance.
+    balances: allMembers
+      .filter((member) => member.status !== "merged")
+      .map(({ id }) => ({ memberId: id, amount: balances[id] })),
     // Who should pay whom now. Never saved, because every bill and payment can change it.
     suggestedPayments: suggestPayments(balances),
     isAllSquare: getIsAllSquare(allMembers, expenses, payments, balances),
@@ -195,6 +205,16 @@ async function postBringBack(req, res) {
   res.json({ member: toPublicMember(member) });
 }
 
+// Two names that are the same person become one. Answers with the person who stays.
+async function postMerge(req, res) {
+  const input = mergeInput.safeParse(req.body);
+  if (!input.success) return sendInputError(res, input);
+
+  const { keepId, removeId } = input.data;
+  const member = await mergePeople(req.group._id, req.member, keepId, removeId);
+  res.json({ member: toPublicMember(member) });
+}
+
 // The secret part of the invite link. Every member can share it.
 function getLink(req, res) {
   res.json({ token: req.group.inviteToken });
@@ -219,6 +239,7 @@ module.exports = {
   patchMember,
   deleteMember,
   postBringBack,
+  postMerge,
   getLink,
   postLinkReset,
   postDisconnect,

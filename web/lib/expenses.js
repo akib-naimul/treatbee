@@ -2,19 +2,25 @@
 import { dayName } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 
-// A person of the group, also somebody who left. "Activity" has no formerMembers: there
-// `members` has everybody.
-export const findPerson = (memberId, { members, formerMembers = [] }) =>
-  [...members, ...formerMembers].find((person) => person.id === memberId);
+// A person of the group, also somebody who left or was merged. "Activity" has no formerMembers:
+// there `members` also has the people who left.
+export const findPerson = (memberId, { members, formerMembers = [], mergedMembers = [] }) =>
+  [...members, ...formerMembers, ...mergedMembers].find((person) => person.id === memberId);
 
 // The first one of these people who left the group, if there is one.
 export const findLeft = (memberIds, { formerMembers = [] }) =>
   formerMembers.find((person) => memberIds.includes(person.id));
 
-// The name of a person, "You" for me, or "Nusrat (left)" for somebody who left.
+// This person was merged into another one. Only the old history still has this name.
+export const findMerged = (memberId, { mergedMembers = [] }) =>
+  mergedMembers.find((person) => person.id === memberId);
+
+// The name of a person, "You" for me, "Nusrat (left)" for somebody who left, or
+// "Tanvir R (merged)" for somebody who is another person now.
 export function nameOf(memberId, data) {
   if (memberId === data.myMemberId) return "You";
   const name = findPerson(memberId, data)?.name || "Someone";
+  if (findMerged(memberId, data)) return `${name} (merged)`;
   return findLeft([memberId], data) ? `${name} (left)` : name;
 }
 

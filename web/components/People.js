@@ -13,7 +13,7 @@ import PersonCircle from "@/components/PersonCircle";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
 import { splitNames } from "@/lib/names";
-import { roleText, titleOf } from "@/lib/people";
+import { canMerge, roleText, titleOf } from "@/lib/people";
 import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
 import { useLoad } from "@/lib/useLoad";
 
@@ -95,6 +95,18 @@ export default function People({ groupId }) {
         <div className="mt-6">
           <AddSomeone path={path} onAdded={showMember} />
         </div>
+      )}
+
+      {canMerge(data) && (
+        <section className="mt-8 rounded-[18px] border-[1.5px] border-ink p-4">
+          <h2 className="font-display text-2xl leading-tight font-bold">Same person twice?</h2>
+          <p className="mt-2">
+            If Tanvir joined as a new person by mistake, merge the two. All bills move to one name.
+          </p>
+          <Link href={`${path}/people/merge`} className="button button-second mt-4">
+            Merge two people
+          </Link>
+        </section>
       )}
 
       {formerMembers.length > 0 && (

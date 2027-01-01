@@ -6,8 +6,16 @@ import FieldProblem from "@/components/FieldProblem";
 import PillGroup from "@/components/PillGroup";
 import SaveButton from "@/components/SaveButton";
 import SplitPicker from "@/components/SplitPicker";
-import { MANY, findProblems, readForm, totalText } from "@/lib/expenseForm";
+import {
+  MANY,
+  findMergedSince,
+  findProblems,
+  readForm,
+  totalText,
+  withoutMerged,
+} from "@/lib/expenseForm";
 import { nameOf, treatText } from "@/lib/expenses";
+import { mergedIntoText } from "@/lib/people";
 import { useSaveForm } from "@/lib/useSaveForm";
 
 // The form of a bill, for adding and for editing.
@@ -15,7 +23,13 @@ import { useSaveForm } from "@/lib/useSaveForm";
 // `firstForm` is what is filled in at the start, and `onChange` gets the form after each change.
 // `onSave` sends the bill and opens the next page. If it fails, the error shows above "Save".
 export default function ExpenseForm({ data, splitSeed, firstForm, onChange, onSave }) {
-  const [form, setForm] = useState(firstForm);
+  const [typed, setForm] = useState(firstForm);
+  const [mergedNames, setMergedNames] = useState(""); // stays after my next change
+
+  // Somebody in this form is another person now. We say it above "Save", so nothing changes silently.
+  const newNames = findMergedSince(typed, data).map((old) => mergedIntoText(old, data)).join(" ");
+  if (newNames && newNames !== mergedNames) setMergedNames(newNames); // React runs this again at once
+  const form = withoutMerged(typed, data);
 
   const { members, myMemberId } = data;
   const bill = readForm(form, data, splitSeed);
@@ -38,7 +52,7 @@ export default function ExpenseForm({ data, splitSeed, firstForm, onChange, onSa
 
   function change(newValues) {
     if (isSending()) return; // the bill is on its way, so it must not change now
-    const newForm = { ...form, ...newValues };
+    const newForm = { ...form, ...newValues, memberIds: members.map(({ id }) => id) };
     setForm(newForm);
     onChange?.(newForm);
   }
@@ -76,6 +90,7 @@ export default function ExpenseForm({ data, splitSeed, firstForm, onChange, onSa
           options={[...meFirst, { id: MANY, label: "More than one" }]}
           picked={bill.payer}
           onPick={(payer) => change({ payer })}
+          problem={problemOf("payer")}
         >
           {bill.payer === MANY && (
             <>
@@ -129,6 +144,13 @@ export default function ExpenseForm({ data, splitSeed, firstForm, onChange, onSa
           note={form.note}
           onNote={(note) => change({ note })}
         />
+        <div role="status">
+          {mergedNames && (
+            <p className="mt-6 rounded-[14px] border-[1.5px] border-ink px-5 py-3 font-bold wrap-anywhere">
+              {mergedNames} Please check who paid and who shares this bill.
+            </p>
+          )}
+        </div>
         <SaveButton busy={busy} error={saveError} />
       </div>
     </form>

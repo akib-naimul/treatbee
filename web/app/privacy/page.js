@@ -38,14 +38,19 @@ export default function PrivacyPage() {
         </p>
         <p>
           The history also says who made, renamed, closed or opened the group, who added, renamed,
-          disconnected, removed or brought back a person, who joined, left or came back, who takes
-          care of the group, who made a new invite link, and when. Everybody in the group can read it
+          disconnected, removed or brought back a person, who merged two people, who joined, left or
+          came back, who takes care of the group, who made a new invite link, and when. Everybody in the group can read it
           on the page &quot;Activity&quot;.
         </p>
         <p>
           If you leave a group, or somebody removes you, you cannot see it any more. Your name stays
           in its old bills and its history, because the numbers of the others need it. We also
           remember that it was you, so you can come back with the invite link.
+        </p>
+        <p>
+          If one person is in a group twice, the person who takes care of the group can merge the two
+          names. Then all bills and payments, and the account if there is one, move to the name that
+          stays. The other name stays in the history.
         </p>
         <p>
           A closed group stays here, and the people in it can still read it. The person who takes
