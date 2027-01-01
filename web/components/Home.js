@@ -6,7 +6,7 @@ import BottomBar from "@/components/BottomBar";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
 import NewsDot from "@/components/NewsDot";
-import { addPath } from "@/lib/addPath";
+import { addPath, openGroups } from "@/lib/addPath";
 import { lastAnswer } from "@/lib/answers";
 import { api } from "@/lib/api";
 import { momentDay } from "@/lib/dates";
@@ -61,6 +61,8 @@ function SignedInHome({ user }) {
   // Fresh numbers when I come back to the page.
   const { data, error, tryAgain } = useLoad("/groups", { refresh: true });
   const isEmpty = data?.groups.length === 0;
+  const open = openGroups(data?.groups || []);
+  const closed = data?.groups.filter((group) => group.status === "closed") || [];
   const hasNews = isNews(data?.lastNewsAt); // somebody did something after my last visit there
 
   return (
@@ -113,7 +115,16 @@ function SignedInHome({ user }) {
               </Link>
             </div>
           )}
-          {data && !isEmpty && <GroupList groups={data.groups} />}
+          {open.length > 0 && <GroupList groups={open} />}
+          {closed.length > 0 && (
+            <>
+              {open.length === 0 && <p>No open groups.</p>}
+              <h2 className="mt-8 font-display text-2xl font-bold">Closed groups</h2>
+              <div className="mt-2">
+                <GroupList groups={closed} />
+              </div>
+            </>
+          )}
         </div>
       </main>
 
@@ -155,7 +166,6 @@ function GroupList({ groups }) {
               <span className="mt-1 block text-sm">
                 {group.memberCount === 1 ? "1 person" : `${group.memberCount} people`}
                 {group.lastBillAt && `, last added ${momentDay(group.lastBillAt)}`}
-                {group.status === "closed" && " · Closed"}
               </span>
               {group.toConfirm > 0 && (
                 <span className="mt-2 inline-block rounded-full bg-sun px-3 py-1 text-sm font-bold">

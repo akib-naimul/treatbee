@@ -16,6 +16,11 @@ export function lineText({ type, actorMemberId, targetId, before, after }, group
   const isAboutActor = actorMemberId === targetId;
   const target = smallName(targetId, group);
   if (type === "group_created") return `${who} made the group`;
+  if (type === "group_renamed") {
+    return `${who} renamed the group from "${before.name}" to "${after.name}"`;
+  }
+  if (type === "group_closed") return `${who} closed the group`;
+  if (type === "group_reopened") return `${who} opened the group again`;
   if (type === "link_reset") return `${who} made a new invite link`;
   if (type === "member_joined") return `${who} joined`;
   if (type === "member_added") return `${who} added ${target}`;

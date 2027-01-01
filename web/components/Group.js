@@ -1,13 +1,18 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import AnswerBox from "@/components/AnswerBox";
 import BackLink from "@/components/BackLink";
 import BalanceLists from "@/components/BalanceLists";
 import BottomBar from "@/components/BottomBar";
 import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
+import Message from "@/components/Message";
 import MyBalance from "@/components/MyBalance";
+import OpenAgain from "@/components/OpenAgain";
+import { api } from "@/lib/api";
 import { timeText } from "@/lib/dates";
 import { paidText, shareText, treatText } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
@@ -17,7 +22,8 @@ import { useLoad } from "@/lib/useLoad";
 
 export default function Group({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
-  const { data, error, tryAgain } = useLoad(path, { refresh: true });
+  const { data, error, setData, tryAgain } = useLoad(path, { refresh: true });
+  const [message, setMessage] = useState({ text: "" }); // what just happened
 
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
 
@@ -49,6 +55,15 @@ export default function Group({ groupId }) {
   const plusIsEnough = !isClosed && hasBills;
   const noButtonsOnPhone = plusIsEnough && !canSettle && !canInvite;
 
+  // The button is gone when the group is open, so the message gets the focus.
+  async function showOpened() {
+    const newData = await api(path);
+    flushSync(() => {
+      setData(newData);
+      setMessage({ text: "This group is open again." });
+    });
+  }
+
   // "Sadia paid, 25 Dec" or "Rafi paid, today · Rafi's treat"
   function billText(expense) {
     const treat = expense.splitType === "treat" ? ` · ${treatText(expense.payers, data)}` : "";
@@ -66,9 +81,18 @@ export default function Group({ groupId }) {
           </Link>
         </div>
         <h1 className="page-title mt-4 wrap-anywhere">{group.name}</h1>
+        {!isClosed && message.text && <Message message={message} />}
 
         <div className={hasNumbers ? "columns-laptop" : ""}>
           <LeftSide>
+            {isClosed && (
+              <div className="mt-4 rounded-[14px] border-[1.5px] border-ink px-5 py-4">
+                <p className="font-bold">This group is closed. You can only read it.</p>
+                {data.myMemberId === group.ownerMemberId && (
+                  <OpenAgain path={path} onOpened={showOpened} />
+                )}
+              </div>
+            )}
             <ToAnswer data={data} path={path} />
             {hasNumbers && (
               <>

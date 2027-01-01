@@ -135,6 +135,12 @@ export default function People({ groupId }) {
           <AddSomeone path={path} onAdded={showMember} />
         </div>
       )}
+
+      {iAmOwner && (
+        <Link href={`${path}/settings`} className="text-link mt-6">
+          Group settings
+        </Link>
+      )}
     </main>
   );
 }

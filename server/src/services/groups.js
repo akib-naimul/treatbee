@@ -23,16 +23,35 @@ const nameTaken = (name) =>
 // Every database call inside needs { session }, or it is not part of it.
 // MongoDB can run the function again if two requests touch the same data.
 
-// Add 1 to the version of a group that is not closed. Do this first in a transaction:
-// if two requests change the same group at the same time, MongoDB makes one of them
-// start again. So everything we read after this is always right.
-async function lockActiveGroup(groupId, closedMessage, session) {
+// The owner can delete a group while another request is on its way.
+const groupNotFound = () =>
+  new RuleError(404, "GROUP_NOT_FOUND", "We could not find this group.");
+
+// Add 1 to the version of a group. Do this first in a transaction: if two requests change
+// the same group at the same time, MongoDB makes one of them start again. So everything
+// we read after this is always right.
+async function lockGroup(groupId, session) {
   const group = await Group.findOneAndUpdate(
-    { _id: groupId, status: "active" },
+    { _id: groupId },
     { $inc: { version: 1 } },
-    { session },
+    { session, returnDocument: "after" },
   );
-  if (!group) throw new RuleError(409, "GROUP_CLOSED", closedMessage);
+  if (!group) throw groupNotFound();
+  return group;
+}
+
+// The same, but only for a group that is not closed. The error also undoes the new version.
+async function lockActiveGroup(groupId, closedMessage, session) {
+  const group = await lockGroup(groupId, session);
+  if (group.status === "closed") throw new RuleError(409, "GROUP_CLOSED", closedMessage);
+  return group;
+}
+
+// Some things are only for the person who started the group.
+function checkOwner(group, actor) {
+  if (!group.ownerMemberId.equals(actor._id)) {
+    throw new RuleError(403, "OWNER_ONLY", "Only the person who started the group can do this.");
+  }
 }
 
 // Save one more person in a group. `makeTakenError` makes the error for a name that
@@ -119,7 +138,7 @@ function saveNewGroup(user, { requestId, name, myName, people }) {
 // Add a name to a group. This person has no user yet.
 function addMember(groupId, actor, name) {
   return mongoose.connection.transaction(async (session) => {
-    await lockActiveGroup(groupId, "This group is closed. Open it again to add people.", session);
+    await lockActiveGroup(groupId, "This group is closed, so nobody can add people now.", session);
     const member = await saveNewMember({ groupId, name }, nameTaken, session);
     await saveActivity(
       {
@@ -132,6 +151,73 @@ function addMember(groupId, actor, name) {
       session,
     );
     return member;
+  });
+}
+
+// Rename, close or open a group again. `change` is { name } or { status }. Only for the owner.
+function changeGroup(group, actor, { name, status }) {
+  checkOwner(group, actor);
+
+  return mongoose.connection.transaction(async (session) => {
+    const old = await Group.findById(group._id).session(session);
+    if (!old) throw groupNotFound();
+    // Nothing to change, for example after a double tap. The history does not get a second line.
+    if (old.name === name || old.status === status) return old;
+
+    if (name !== undefined) {
+      const message = "This group is closed. Open it again to change its name.";
+      const renamed = await lockActiveGroup(group._id, message, session);
+      renamed.name = name;
+      await renamed.save({ session });
+      const change = { before: { name: old.name }, after: { name } };
+      await saveGroupActivity("group_renamed", group, actor, change, session);
+      return renamed;
+    }
+
+    const changed = await lockGroup(group._id, session);
+    changed.status = status;
+    await changed.save({ session });
+    const type = status === "closed" ? "group_closed" : "group_reopened";
+    await saveGroupActivity(type, group, actor, {}, session);
+    return changed;
+  });
+}
+
+const saveGroupActivity = (type, group, actor, change, session) =>
+  saveActivity(
+    { groupId: group._id, actorMemberId: actor._id, type, targetId: group._id, ...change },
+    session,
+  );
+
+// Erase a group with everything in it. Only for the owner, and only if nobody else has joined.
+// A friend who joins at the same moment changes the same group. So MongoDB lets only one of the
+// two win: the friend finds no group any more, or we find the friend here.
+function deleteGroup(group, actor) {
+  checkOwner(group, actor);
+
+  return mongoose.connection.transaction(async (session) => {
+    await lockGroup(group._id, session);
+    const inGroup = { groupId: group._id };
+
+    const friend = await Member.findOne({
+      ...inGroup,
+      status: "active",
+      userId: { $ne: null }, // has joined
+      _id: { $ne: actor._id }, // and is not me
+    }).session(session);
+    if (friend) {
+      throw new RuleError(
+        409,
+        "OTHERS_JOINED",
+        "Other people are in this group, so you can only close it.",
+      );
+    }
+
+    // One after the other: a transaction cannot do two things at the same time.
+    for (const Model of [Expense, Settlement, Activity, Member]) {
+      await Model.deleteMany(inGroup, { session });
+    }
+    await Group.deleteOne({ _id: group._id }, { session });
   });
 }
 
@@ -189,11 +275,15 @@ module.exports = {
   DUPLICATE,
   createGroup,
   addMember,
+  changeGroup,
+  deleteGroup,
   getMembers,
   getAllMembers,
   findMyMembers,
   getMyGroups,
   // Also used in join.js, expenses.js and payments.js:
+  checkOwner,
+  lockGroup,
   lockActiveGroup,
   saveNewMember,
   saveActivity,

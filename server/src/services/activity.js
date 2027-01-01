@@ -26,7 +26,8 @@ async function getMyActivity(user, before) {
   ]);
 
   return {
-    lines,
+    // The owner can delete a group just now, between the two steps above. Then leave out its lines.
+    lines: lines.filter((line) => groups.some((group) => group._id.equals(line.groupId))),
     groups: groups.map((group) => {
       const isHere = (row) => row.groupId.equals(group._id);
       return { group, me: myMembers.find(isHere), members: members.filter(isHere) };

@@ -9,7 +9,7 @@ const { getMembers, lockActiveGroup, saveActivity } = require("./groups");
 const RESTORE_TIME = 30 * 24 * 60 * 60 * 1000; // 30 days
 // A bill that was deleted before this moment cannot be restored any more.
 const restoreLimit = () => new Date(Date.now() - RESTORE_TIME);
-const CLOSED_MESSAGE = "This group is closed. Open it again to change bills.";
+const CLOSED_MESSAGE = "This group is closed, so nobody can add or change bills now.";
 
 // ---------- Checking a bill and calculating the shares ----------
 

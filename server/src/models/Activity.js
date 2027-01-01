@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
-// The history of a group. We only add to it. We never change or delete a line.
+// The history of a group. We only add to it. We never change or delete a line. Only when the
+// owner deletes the whole group, its history is erased too.
 const activitySchema = new mongoose.Schema(
   {
     groupId: { type: mongoose.Schema.Types.ObjectId, ref: "Group", required: true },
