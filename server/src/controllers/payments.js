@@ -1,6 +1,8 @@
 const { z } = require("zod");
+const { getAllMembers } = require("../services/groups");
 const { addPayment, changePayment } = require("../services/payments");
 const { amount, memberId, note, plainDate, requestId, sendInputError } = require("../lib/input");
+const { getLeftIds } = require("../lib/leftPeople");
 const { canConfirm, canCancel } = require("../lib/paymentRules");
 const { toPublicPayment } = require("../lib/publicPayment");
 
@@ -24,17 +26,19 @@ const paymentInput = z
 // ---------- Routes ----------
 
 // The payment as this member may see it.
-const forMe = ({ group, member }, payment) =>
-  toPublicPayment(payment, {
-    canConfirm: canConfirm(group, member, payment),
-    canCancel: canCancel(group, member, payment),
+async function forMe({ group, member }, payment) {
+  const leftIds = getLeftIds(await getAllMembers(group._id));
+  return toPublicPayment(payment, {
+    canConfirm: canConfirm(group, member, payment, leftIds),
+    canCancel: canCancel(group, member, payment, leftIds),
   });
+}
 
 // Some errors also bring the saved payment, so the page can show it. Other errors go on.
-function sendPaymentError(req, res, error) {
+async function sendPaymentError(req, res, error) {
   if (!error.payment) throw error;
   const { status, code, message, payment } = error;
-  res.status(status).json({ error: { code, message }, payment: forMe(req, payment) });
+  res.status(status).json({ error: { code, message }, payment: await forMe(req, payment) });
 }
 
 async function postPayment(req, res) {
@@ -43,9 +47,9 @@ async function postPayment(req, res) {
 
   try {
     const { payment, isNew } = await addPayment(req.group, req.member, input.data);
-    res.status(isNew ? 201 : 200).json({ payment: forMe(req, payment) });
+    res.status(isNew ? 201 : 200).json({ payment: await forMe(req, payment) });
   } catch (error) {
-    sendPaymentError(req, res, error); // ALREADY_SAVED
+    await sendPaymentError(req, res, error); // ALREADY_SAVED
   }
 }
 
@@ -54,9 +58,9 @@ function postChange(action) {
   return async function changeOnePayment(req, res) {
     try {
       const payment = await changePayment(req.group, req.member, req.params.settlementId, action);
-      res.json({ payment: forMe(req, payment) });
+      res.json({ payment: await forMe(req, payment) });
     } catch (error) {
-      sendPaymentError(req, res, error); // PAYMENT_CHANGED
+      await sendPaymentError(req, res, error); // PAYMENT_CHANGED
     }
   };
 }

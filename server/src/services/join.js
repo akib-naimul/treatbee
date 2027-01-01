@@ -4,10 +4,11 @@ const Member = require("../models/Member");
 const RuleError = require("../lib/RuleError");
 const {
   DUPLICATE,
+  nameTaken,
   checkOwner,
   lockGroup,
   lockActiveGroup,
-  saveNewMember,
+  saveOneMore,
   saveActivity,
 } = require("./groups");
 const { replaceEmailName } = require("./users");
@@ -35,8 +36,17 @@ async function findGroupByToken(token, session = null) {
   return group;
 }
 
+// Me in this group, also if I left it. One user is never two people in a group.
 const findMyMember = (group, user, session = null) =>
-  Member.findOne({ groupId: group._id, userId: user._id, status: "active" }).session(session);
+  Member.findOne({ groupId: group._id, userId: user._id }).session(session);
+
+// I left this group before, so my old bills are waiting for me under my old name.
+const wasHere = ({ name }) =>
+  new RuleError(
+    409,
+    "WAS_HERE",
+    `You were here before as ${name}. Please join again with that name.`,
+  );
 
 // Connect my user to a name in the list. It is one step in the database,
 // and it works only if the name is still free.
@@ -50,27 +60,47 @@ async function takeName(group, user, memberId, session) {
   return member;
 }
 
-// Join with a name from the list (memberId) or with a new name. Gives back my member.
-async function joinGroup(user, token, { memberId, name }) {
+// The same member gets active again, so all old bills are still mine. `name` is only needed if
+// somebody else has my old name now.
+async function comeBackAs(myMember, name, session) {
+  if (!myMember) {
+    const message = "You were not in this group before. Please pick your name from the list.";
+    throw new RuleError(409, "NOT_HERE_BEFORE", message);
+  }
+  if (name) myMember.name = name;
+  return saveOneMore(myMember, nameTaken, session);
+}
+
+// Join with a name from the list (memberId) or with a new name. Who left this group before sends
+// `comeBack` instead. Gives back my member.
+async function joinGroup(user, token, { memberId, name, comeBack }) {
   try {
     return await mongoose.connection.transaction(async (session) => {
       const group = await findGroupByToken(token, session);
 
       // Already in the group, for example after a double tap: change nothing.
       const myMember = await findMyMember(group, user, session);
-      if (myMember) return myMember;
+      if (myMember?.status === "active") return myMember;
+      if (myMember && !comeBack) throw wasHere(myMember);
 
-      await lockActiveGroup(group._id, "This group is closed, so nobody can join it now.", session);
-      const member = memberId
-        ? await takeName(group, user, memberId, session)
-        : await saveNewMember({ groupId: group._id, name, userId: user._id }, nameOnList, session);
+      const closedMessage = "This group is closed, so nobody can join it now.";
+      await lockActiveGroup(group._id, null, closedMessage, session);
+      let member;
+      if (comeBack) {
+        member = await comeBackAs(myMember, name, session);
+      } else if (memberId) {
+        member = await takeName(group, user, memberId, session);
+      } else {
+        const newMember = new Member({ groupId: group._id, name, userId: user._id });
+        member = await saveOneMore(newMember, nameOnList, session);
+      }
 
       await replaceEmailName(user, member.name, session);
       await saveActivity(
         {
           groupId: group._id,
           actorMemberId: member._id,
-          type: "member_joined",
+          type: comeBack ? "member_came_back" : "member_joined",
           targetId: member._id,
           after: { name: member.name },
         },
@@ -84,17 +114,16 @@ async function joinGroup(user, token, { memberId, name }) {
     // the same time. Answer with the membership that was saved.
     const myMember = await findMyMember(await findGroupByToken(token), user);
     if (!myMember) throw error;
+    if (myMember.status !== "active") throw wasHere(myMember);
     return myMember;
   }
 }
 
 // Make a new link. The old one stops working at once. Only for the owner.
 async function resetLink(group, actor) {
-  checkOwner(group, actor);
-
   const inviteToken = Group.newInviteToken();
   await mongoose.connection.transaction(async (session) => {
-    await lockGroup(group._id, session); // stops here if the group was deleted a moment ago
+    checkOwner(await lockGroup(group._id, actor, session), actor);
     await Group.updateOne({ _id: group._id }, { $set: { inviteToken } }, { session });
     // Never save the token here: everybody in the group can read the history.
     await saveActivity(
@@ -113,27 +142,20 @@ async function disconnectMember(groupId, actor, memberId) {
   if (!mongoose.isValidObjectId(memberId)) throw notFound();
 
   return mongoose.connection.transaction(async (session) => {
-    // Change the group first, so other changes to this group must wait.
-    const group = await Group.findOneAndUpdate(
-      { _id: groupId },
-      { $inc: { version: 1 } },
-      { session },
-    );
+    const group = await lockGroup(groupId, actor, session);
     const member = await Member.findOne({ _id: memberId, groupId, status: "active" }).session(session);
     if (!member) throw notFound();
 
     const iAmOwner = group.ownerMemberId.equals(actor._id);
-    // Compare the users, not the members. Maybe I left this name a moment ago and
-    // somebody else has it now. Then it is not mine any more.
-    const isMe = member.userId !== null && member.userId.equals(actor.userId);
+    const isMe = member._id.equals(actor._id); // lockGroup checked that this name is still mine
     if (!iAmOwner && !isMe) {
-      throw new RuleError(403, "NOT_ALLOWED", "Only the person who started the group can do this.");
+      throw new RuleError(403, "NOT_ALLOWED", "Only the person who takes care of the group can do this.");
     }
     if (group.ownerMemberId.equals(member._id)) {
       throw new RuleError(
         409,
         "OWNER_MUST_STAY",
-        "The person who started the group cannot be disconnected.",
+        "The person who takes care of the group cannot be disconnected.",
       );
     }
     if (member.userId === null) {

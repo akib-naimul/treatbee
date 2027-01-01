@@ -1,26 +1,30 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import AddNameForm from "@/components/AddNameForm";
 import BackLink from "@/components/BackLink";
-import ConfirmDialog from "@/components/ConfirmDialog";
+import BringBack from "@/components/BringBack";
 import GroupNotFound from "@/components/GroupNotFound";
 import LoadStatus from "@/components/LoadStatus";
+import Message from "@/components/Message";
+import PersonCircle from "@/components/PersonCircle";
 import PersonRow from "@/components/PersonRow";
 import { api } from "@/lib/api";
 import { splitNames } from "@/lib/names";
+import { roleText, titleOf } from "@/lib/people";
+import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
 import { useLoad } from "@/lib/useLoad";
 
 export default function People({ groupId }) {
   const path = `/groups/${encodeURIComponent(groupId)}`;
-  const router = useRouter();
   const { data, error, setData, tryAgain } = useLoad(path, { refresh: true });
-  const [leaving, setLeaving] = useState(false); // true while I give my name back
+  // What just happened. At the start it is from the page of a person: "You removed Nusrat."
+  const [message, setMessage] = useState(() => ({ text: getSavedMessage() }));
+  useEffect(() => setSavedMessage(""), []); // show it only once
 
-  // While I am leaving, "not found" is normal: I am not in the group any more.
-  if (error?.code === "GROUP_NOT_FOUND" && !leaving) return <GroupNotFound />;
+  if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
 
   if (!data) {
     return (
@@ -33,7 +37,7 @@ export default function People({ groupId }) {
     );
   }
 
-  const { group, myMemberId, members } = data;
+  const { group, myMemberId, members, formerMembers } = data;
   const isClosed = group.status === "closed";
   const iAmOwner = myMemberId === group.ownerMemberId;
 
@@ -50,56 +54,13 @@ export default function People({ groupId }) {
     });
   }
 
-  const disconnect = (member) =>
-    api(`${path}/members/${member.id}/disconnect`, { method: "POST" });
-
-  // "That's not me": give the name back and go to the join page to pick the right one.
-  async function giveNameBack(me) {
-    setLeaving(true);
-    try {
-      const { token } = await api(`${path}/link`); // first, because later I cannot get it
-      await disconnect(me);
-      router.replace(`/join/${token}`);
-    } catch (problem) {
-      setLeaving(false);
-      throw problem; // the dialog shows it
-    }
-  }
-
-  // The button at the end of a row, if there is one.
-  function memberButton(member) {
-    // In a closed group nobody can join again, so I would lose the group.
-    if (member.id === myMemberId && !iAmOwner && !isClosed) {
-      return (
-        <ConfirmDialog
-          openText="That's not me"
-          openClass="text-link shrink-0"
-          title={`Not ${member.name}?`}
-          text="Your name stays in the group. You can pick another name after this."
-          confirmText="That's not me"
-          onConfirm={() => giveNameBack(member)}
-        />
-      );
-    }
-    if (iAmOwner && member.id !== myMemberId && member.joined) {
-      return (
-        <ConfirmDialog
-          openText="Disconnect"
-          openLabel={`Disconnect ${member.name}`}
-          openClass="text-link shrink-0"
-          title={`Disconnect ${member.name}?`}
-          text={`${member.name} can no longer open this group. The name and the bills stay. If a stranger took this name, also make a new link.`}
-          confirmText="Disconnect"
-          onConfirm={async () => showMember((await disconnect(member)).member)}
-        />
-      );
-    }
-    return null;
-  }
-
-  function memberText(member) {
-    if (member.id === group.ownerMemberId) return "Started this group";
-    return member.joined ? "Joined" : "Hasn't joined yet";
+  // "Bring back" goes away with its row, so the message gets the focus.
+  async function showBack(person) {
+    const newData = await api(path);
+    flushSync(() => {
+      setData(newData);
+      setMessage({ text: `${person.name} is back.` });
+    });
   }
 
   return (
@@ -109,6 +70,7 @@ export default function People({ groupId }) {
         <BackLink href={path} text={group.name} />
       </div>
       <h1 className="page-title mt-4">People</h1>
+      {message.text && <Message message={message} />}
       {!isClosed && (
         <Link href={`${path}/invite`} className="button button-main mt-6">
           Invite people
@@ -120,13 +82,12 @@ export default function People({ groupId }) {
           <PersonRow
             key={member.id}
             name={member.name}
-            title={member.id === myMemberId ? `You (${member.name})` : member.name}
-            text={memberText(member)}
+            title={titleOf(member, data)}
+            text={roleText(member, data)}
             isMe={member.id === myMemberId}
             joined={member.joined}
-          >
-            {memberButton(member)}
-          </PersonRow>
+            href={`${path}/people/${member.id}`}
+          />
         ))}
       </ul>
 
@@ -136,12 +97,45 @@ export default function People({ groupId }) {
         </div>
       )}
 
+      {formerMembers.length > 0 && (
+        <>
+          <h2 className="mt-8 font-display text-2xl font-bold">People who left</h2>
+          <ul className="mt-2">
+            {formerMembers.map((person) => (
+              <FormerRow key={person.id} person={person} data={data}>
+                {iAmOwner && !isClosed && !person.joined && (
+                  <BringBack person={person} path={path} onDone={() => showBack(person)} />
+                )}
+              </FormerRow>
+            ))}
+          </ul>
+        </>
+      )}
+
       {iAmOwner && (
         <Link href={`${path}/settings`} className="text-link mt-6">
           Group settings
         </Link>
       )}
     </main>
+  );
+}
+
+// Somebody who left. `children` is the button below the name, if there is one.
+function FormerRow({ person, data, children }) {
+  return (
+    <li>
+      <div className="flex items-center gap-3 py-2">
+        <PersonCircle name={person.name} joined={person.joined} />
+        <div className="min-w-0 flex-1">
+          <p className="leading-snug font-bold wrap-anywhere">{titleOf(person, data)}</p>
+          <p className="text-sm">
+            {person.joined ? "Can come back with the invite link" : "Never joined"}
+          </p>
+        </div>
+      </div>
+      {children}
+    </li>
   );
 }
 

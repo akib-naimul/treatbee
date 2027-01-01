@@ -1,4 +1,5 @@
 import { forgetAll, forgetGroup, lastAnswer, remember } from "@/lib/answers";
+import { removeDraft } from "@/lib/draft";
 
 const UNREACHABLE = "We could not reach Treatbee. Please try again.";
 
@@ -40,7 +41,11 @@ async function askServer(path) {
     data = await send(path, "GET");
   } catch (problem) {
     if (problem.code === "NOT_SIGNED_IN") forgetAll();
-    if (problem.code === "GROUP_NOT_FOUND") forgetGroup(path);
+    if (problem.code === "GROUP_NOT_FOUND") {
+      // Deleted, or I am not in it any more: nothing of the group stays on this phone.
+      forgetGroup(path);
+      removeDraft(path.split("/")[2]); // "/groups/ID/link" -> "ID"
+    }
     throw problem;
   }
   // We changed something while we waited, so this answer can be from before the change.

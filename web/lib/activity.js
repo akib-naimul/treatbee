@@ -24,6 +24,20 @@ export function lineText({ type, actorMemberId, targetId, before, after }, group
   if (type === "link_reset") return `${who} made a new invite link`;
   if (type === "member_joined") return `${who} joined`;
   if (type === "member_added") return `${who} added ${target}`;
+  if (type === "member_left") return `${who} left the group`;
+  if (type === "member_removed") return `${who} removed ${target}`;
+  if (type === "member_came_back") return `${who} came back`;
+  if (type === "member_brought_back") return `${who} brought back ${target}`;
+  if (type === "owner_changed") {
+    return `${nameOf(targetId, group)} ${target === "you" ? "take" : "takes"} care of the group now`;
+  }
+  if (type === "member_renamed") {
+    const names = `from ${before.name} to ${after.name}`;
+    if (target === "you") return `${who} changed your name ${names}`;
+    return isAboutActor
+      ? `${before.name} is called ${after.name} now`
+      : `${who} renamed ${before.name} to ${after.name}`;
+  }
   if (type === "member_disconnected") {
     // The name stays in the group, only the person behind it is gone. The person can do it too,
     // with "That's not me".
@@ -31,6 +45,11 @@ export function lineText({ type, actorMemberId, targetId, before, after }, group
   }
   return `${who} changed something`; // a new kind of line that this page does not know yet
 }
+
+// The person for the circle of a line. Mostly who did it, but "Rafi takes care of the group now" is
+// about Rafi.
+export const personOfLine = ({ type, actorMemberId, targetId }) =>
+  type === "owner_changed" ? targetId : actorMemberId;
 
 function billText(type, before, after) {
   const { title, amount } = after || before;

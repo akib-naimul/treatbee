@@ -22,6 +22,7 @@ import {
   pickPerson,
   startForm,
   tooMuchText,
+  withoutLeft,
 } from "@/lib/paymentForm";
 import { METHODS, paidWhomText, savedText } from "@/lib/payments";
 import { setSavedMessage } from "@/lib/savedMessage";
@@ -55,7 +56,7 @@ function FromAddress({ path }) {
 function Payment({ path, from, to }) {
   // The form is filled in from the data, so it waits for fresh data. After that, new data keeps
   // the warning right when a friend adds a bill or a payment while I type.
-  const { data, error, tryAgain } = useLoad(path, { refresh: true, fresh: true });
+  const { data, error, tryAgain, askQuietly } = useLoad(path, { refresh: true, fresh: true });
   const [alreadySaved, setAlreadySaved] = useState(""); // the message of ALREADY_SAVED
 
   if (error?.code === "GROUP_NOT_FOUND") return <GroupNotFound />;
@@ -73,7 +74,14 @@ function Payment({ path, from, to }) {
       return <FormMessage message={message} href={`${path}/settle`} linkText="Go to Settle up" />;
     }
     return (
-      <PaymentForm path={path} data={data} from={from} to={to} onAlreadySaved={setAlreadySaved} />
+      <PaymentForm
+        path={path}
+        data={data}
+        from={from}
+        to={to}
+        loadAgain={() => askQuietly.current()}
+        onAlreadySaved={setAlreadySaved}
+      />
     );
   }
 
@@ -90,9 +98,10 @@ function Page({ path, children }) {
   );
 }
 
-function PaymentForm({ path, data, from, to, onAlreadySaved }) {
+function PaymentForm({ path, data, from, to, loadAgain, onAlreadySaved }) {
   const router = useRouter();
-  const [form, setForm] = useState(() => startForm(from, to, data));
+  const [typed, setForm] = useState(() => startForm(from, to, data));
+  const form = withoutLeft(typed, data); // a person I picked can leave while I am typing
   // One id for this payment. Trying again sends the same one, so it is never saved twice.
   const [requestId] = useState(() => crypto.randomUUID());
 
@@ -126,6 +135,7 @@ function PaymentForm({ path, data, from, to, onAlreadySaved }) {
       await prepareData(path, `${path}/link`);
       router.replace(`${path}/settle`);
     } catch (problem) {
+      if (problem.code === "PERSON_NOT_IN_GROUP") loadAgain(); // somebody left just now
       if (problem.code !== "ALREADY_SAVED") throw problem; // the form shows it
       onAlreadySaved(problem.message); // an earlier try did work, and only the answer got lost
     }

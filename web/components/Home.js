@@ -1,10 +1,11 @@
 "use client"; // this part runs in the browser
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import BottomBar from "@/components/BottomBar";
 import LoadStatus from "@/components/LoadStatus";
 import Logo from "@/components/Logo";
+import Message from "@/components/Message";
 import NewsDot from "@/components/NewsDot";
 import { addPath, openGroups } from "@/lib/addPath";
 import { lastAnswer } from "@/lib/answers";
@@ -13,6 +14,7 @@ import { momentDay } from "@/lib/dates";
 import { removeOldDrafts } from "@/lib/draft";
 import { formatTaka } from "@/lib/money";
 import { firstLetter } from "@/lib/names";
+import { getSavedMessage, setSavedMessage } from "@/lib/savedMessage";
 import { isNews } from "@/lib/seenTime";
 import { useLoad } from "@/lib/useLoad";
 
@@ -65,6 +67,10 @@ function SignedInHome({ user }) {
   const closed = data?.groups.filter((group) => group.status === "closed") || [];
   const hasNews = isNews(data?.lastNewsAt); // somebody did something after my last visit there
 
+  // "You left Cox's Bazar trip." from the page where I left it. Show it only once.
+  const [message] = useState(() => ({ text: getSavedMessage() }));
+  useEffect(() => setSavedMessage(""), []);
+
   return (
     <div className="page-with-bar">
       <header className="bg-sun">
@@ -94,6 +100,11 @@ function SignedInHome({ user }) {
       </header>
 
       <main className="page page-wide pt-8">
+        {message.text && (
+          <div className="-mt-4 mb-6">
+            <Message message={message} />
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3">
           {/* A little smaller on very small phones, so both fit on one line. */}
           <h1 className="page-title text-[2rem] min-[375px]:text-[2.5rem]">Your groups</h1>

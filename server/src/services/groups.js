@@ -5,6 +5,7 @@ const Activity = require("../models/Activity");
 const Expense = require("../models/Expense");
 const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
+const { getLeftIds } = require("../lib/leftPeople");
 const { canConfirm } = require("../lib/paymentRules");
 const { getBalances } = require("./balances");
 const { replaceEmailName } = require("./users");
@@ -23,54 +24,79 @@ const nameTaken = (name) =>
 // Every database call inside needs { session }, or it is not part of it.
 // MongoDB can run the function again if two requests touch the same data.
 
-// The owner can delete a group while another request is on its way.
+// The owner can delete a group, or I can leave it, while another request is on its way.
 const groupNotFound = () =>
   new RuleError(404, "GROUP_NOT_FOUND", "We could not find this group.");
 
 // Add 1 to the version of a group. Do this first in a transaction: if two requests change
 // the same group at the same time, MongoDB makes one of them start again. So everything
-// we read after this is always right.
-async function lockGroup(groupId, session) {
+// we read after this is always right, also who the owner is.
+//
+// `actor` is the member who wants to change something. Maybe this person left, or was removed,
+// just before this. Then there is no group for them any more. null means: somebody who joins.
+async function lockGroup(groupId, actor, session) {
   const group = await Group.findOneAndUpdate(
     { _id: groupId },
     { $inc: { version: 1 } },
     { session, returnDocument: "after" },
   );
-  if (!group) throw groupNotFound();
+  const isHere = actor === null || (await isStillHere(actor, session));
+  if (!group || !isHere) throw groupNotFound();
   return group;
 }
 
+const isStillHere = (actor, session) =>
+  Member.exists({ _id: actor._id, userId: actor.userId, status: "active" }).session(session);
+
 // The same, but only for a group that is not closed. The error also undoes the new version.
-async function lockActiveGroup(groupId, closedMessage, session) {
-  const group = await lockGroup(groupId, session);
+async function lockActiveGroup(groupId, actor, closedMessage, session) {
+  const group = await lockGroup(groupId, actor, session);
   if (group.status === "closed") throw new RuleError(409, "GROUP_CLOSED", closedMessage);
   return group;
 }
 
-// Some things are only for the person who started the group.
+// Some things are only for the owner: who started the group, or who takes care of it now.
 function checkOwner(group, actor) {
   if (!group.ownerMemberId.equals(actor._id)) {
-    throw new RuleError(403, "OWNER_ONLY", "Only the person who started the group can do this.");
+    throw new RuleError(403, "OWNER_ONLY", "Only the person who takes care of the group can do this.");
   }
 }
 
-// Save one more person in a group. `makeTakenError` makes the error for a name that
-// is already used. Call lockActiveGroup first, so the count is right.
-async function saveNewMember(fields, makeTakenError, session) {
-  const count = await Member.findActive(fields.groupId).countDocuments().session(session);
+// Save one more active person in a group: a new one, or one who comes back. Call
+// lockActiveGroup first, so the count is right.
+async function saveOneMore(member, makeTakenError, session) {
+  const count = await Member.findActive(member.groupId).countDocuments().session(session);
   if (count >= MAX_PEOPLE) {
     throw new RuleError(409, "GROUP_FULL", `A group can have at most ${MAX_PEOPLE} people.`);
   }
+  member.status = "active";
+  return saveName(member, makeTakenError, session);
+}
 
-  const member = new Member(fields);
+// Save a person whose name may be new. `makeTakenError` makes the error for a name that is
+// already used.
+async function saveName(member, makeTakenError, session) {
   try {
-    await member.save({ session });
+    return await member.save({ session });
   } catch (error) {
     // There are two unique indexes. Only the one with the name means "name taken".
-    if (error.code === DUPLICATE && error.keyPattern.name) throw makeTakenError(fields.name);
+    if (error.code === DUPLICATE && error.keyPattern.name) throw makeTakenError(member.name);
     throw error;
   }
-  return member;
+}
+
+// A bill or a payment with somebody who left cannot change, so this person always stays at 0.
+// `what` is "bill" or "payment". Call lockActiveGroup first.
+async function checkNobodyLeft(groupId, memberIds, what, session) {
+  const inList = { groupId, _id: { $in: memberIds }, status: "left" };
+  const person = await Member.findOne(inList).session(session);
+  if (person) {
+    throw new RuleError(
+      409,
+      "PERSON_LEFT",
+      `${person.name} has left the group, so this ${what} cannot change any more.`,
+    );
+  }
 }
 
 // Add one line to the history of the group.
@@ -138,8 +164,9 @@ function saveNewGroup(user, { requestId, name, myName, people }) {
 // Add a name to a group. This person has no user yet.
 function addMember(groupId, actor, name) {
   return mongoose.connection.transaction(async (session) => {
-    await lockActiveGroup(groupId, "This group is closed, so nobody can add people now.", session);
-    const member = await saveNewMember({ groupId, name }, nameTaken, session);
+    const message = "This group is closed, so nobody can add people now.";
+    await lockActiveGroup(groupId, actor, message, session);
+    const member = await saveOneMore(new Member({ groupId, name }), nameTaken, session);
     await saveActivity(
       {
         groupId,
@@ -154,19 +181,25 @@ function addMember(groupId, actor, name) {
   });
 }
 
+// The group as it is now. The one from the start of the request can be old: another person can
+// be the owner now, or I am not in it any more.
+async function findGroup(groupId, actor, session) {
+  const group = await Group.findById(groupId).session(session);
+  if (!group || !(await isStillHere(actor, session))) throw groupNotFound();
+  return group;
+}
+
 // Rename, close or open a group again. `change` is { name } or { status }. Only for the owner.
 function changeGroup(group, actor, { name, status }) {
-  checkOwner(group, actor);
-
   return mongoose.connection.transaction(async (session) => {
-    const old = await Group.findById(group._id).session(session);
-    if (!old) throw groupNotFound();
+    const old = await findGroup(group._id, actor, session);
+    checkOwner(old, actor);
     // Nothing to change, for example after a double tap. The history does not get a second line.
     if (old.name === name || old.status === status) return old;
 
     if (name !== undefined) {
       const message = "This group is closed. Open it again to change its name.";
-      const renamed = await lockActiveGroup(group._id, message, session);
+      const renamed = await lockActiveGroup(group._id, actor, message, session);
       renamed.name = name;
       await renamed.save({ session });
       const change = { before: { name: old.name }, after: { name } };
@@ -174,7 +207,7 @@ function changeGroup(group, actor, { name, status }) {
       return renamed;
     }
 
-    const changed = await lockGroup(group._id, session);
+    const changed = await lockGroup(group._id, actor, session);
     changed.status = status;
     await changed.save({ session });
     const type = status === "closed" ? "group_closed" : "group_reopened";
@@ -193,10 +226,8 @@ const saveGroupActivity = (type, group, actor, change, session) =>
 // A friend who joins at the same moment changes the same group. So MongoDB lets only one of the
 // two win: the friend finds no group any more, or we find the friend here.
 function deleteGroup(group, actor) {
-  checkOwner(group, actor);
-
   return mongoose.connection.transaction(async (session) => {
-    await lockGroup(group._id, session);
+    checkOwner(await lockGroup(group._id, actor, session), actor);
     const inGroup = { groupId: group._id };
 
     const friend = await Member.findOne({
@@ -231,6 +262,16 @@ function getAllMembers(groupId) {
   return Member.find({ groupId }).sort({ _id: 1 });
 }
 
+// The people of a group for the page of `me`: everybody, and two lists. If I left while the
+// server was reading, I do not see the group any more.
+async function getPeople(groupId, me) {
+  const all = await getAllMembers(groupId);
+  const members = all.filter((member) => member.status === "active");
+  const formerMembers = all.filter((member) => member.status === "left");
+  if (!members.some((member) => member.id === me.id)) throw groupNotFound();
+  return { all, members, formerMembers };
+}
+
 // Me in each of my groups. In a group that I left, I do not see anything any more.
 function findMyMembers(user) {
   return Member.find({ userId: user._id, status: "active" });
@@ -258,13 +299,14 @@ async function getMyGroups(myMembers) {
     const payments = allPayments.filter(isHere);
     const members = allMembers.filter(isHere);
     const me = myMembers.find(isHere);
+    const leftIds = getLeftIds(members);
     const balances = getBalances(members, expenses, payments);
     const addedTimes = expenses.map((expense) => expense.createdAt.getTime());
     return {
       group,
       memberCount: members.filter((member) => member.status === "active").length,
       myBalance: balances[me.id],
-      toConfirm: payments.filter((payment) => canConfirm(group, me, payment)).length,
+      toConfirm: payments.filter((payment) => canConfirm(group, me, payment, leftIds)).length,
       lastBillAt: addedTimes.length > 0 ? new Date(Math.max(...addedTimes)) : null,
     };
   });
@@ -279,12 +321,18 @@ module.exports = {
   deleteGroup,
   getMembers,
   getAllMembers,
+  getPeople,
   findMyMembers,
   getMyGroups,
-  // Also used in join.js, expenses.js and payments.js:
+  // Also used in people.js, join.js, expenses.js and payments.js:
+  nameTaken,
+  groupNotFound,
+  findGroup,
   checkOwner,
   lockGroup,
   lockActiveGroup,
-  saveNewMember,
+  saveOneMore,
+  saveName,
+  checkNobodyLeft,
   saveActivity,
 };

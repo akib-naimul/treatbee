@@ -1,8 +1,9 @@
 const mongoose = require("mongoose");
 const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
+const { peopleOfPayment } = require("../lib/leftPeople");
 const { NEW_STATUS, mayDo, couldDo } = require("../lib/paymentRules");
-const { getMembers, lockActiveGroup, saveActivity } = require("./groups");
+const { getMembers, lockActiveGroup, checkNobodyLeft, saveActivity } = require("./groups");
 
 const CLOSED_MESSAGE = "This group is closed, so nobody can add or change payments now.";
 
@@ -67,7 +68,7 @@ async function addPayment(group, actor, { requestId, ...input }) {
   const isReceiver = actor.id === input.to;
   if (!isReceiver && actor.id !== input.from && !group.ownerMemberId.equals(actor._id)) {
     throw notAllowed(
-      "Only the person who paid, who got the money, or who started the group can record a payment.",
+      "Only the person who paid, who got the money, or who takes care of the group can record a payment.",
     );
   }
 
@@ -79,7 +80,7 @@ async function addPayment(group, actor, { requestId, ...input }) {
       throw paymentError("ALREADY_SAVED", message, saved);
     }
 
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockActiveGroup(group._id, actor, CLOSED_MESSAGE, session);
     await checkPeople(group._id, input, session);
     const payment = new Settlement({
       ...input,
@@ -109,7 +110,8 @@ function changePayment(group, actor, paymentId, action) {
       const message = `This payment is already ${payment.status}. Here is the newest version.`;
       throw paymentError("PAYMENT_CHANGED", message, payment);
     }
-    await lockActiveGroup(group._id, CLOSED_MESSAGE, session);
+    await lockActiveGroup(group._id, actor, CLOSED_MESSAGE, session);
+    await checkNobodyLeft(group._id, peopleOfPayment(payment), "payment", session);
 
     const before = toHistory(payment);
     if (action === "confirm") setConfirmed(payment, actor);

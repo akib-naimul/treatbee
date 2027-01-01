@@ -9,7 +9,7 @@ const {
   deleteExpense,
   restoreExpense,
 } = require("../services/expenses");
-const { getMembers } = require("../services/groups");
+const { getAllMembers, getPeople } = require("../services/groups");
 const {
   text,
   requestId,
@@ -19,6 +19,7 @@ const {
   note,
   sendInputError,
 } = require("../lib/input");
+const { getLeftIds } = require("../lib/leftPeople");
 const { toPublicExpense, toPublicHistory } = require("../lib/publicExpense");
 const { toPublicGroup } = require("../lib/publicGroup");
 const { toPublicMember } = require("../lib/publicMember");
@@ -75,30 +76,34 @@ const editInput = z
 // ---------- Routes ----------
 
 // The bill as this member may see it.
-const forMe = (req, expense) =>
-  toPublicExpense(expense, canEdit(req.group, req.member, expense));
+async function forMe({ group, member }, expense) {
+  const leftIds = getLeftIds(await getAllMembers(group._id));
+  return toPublicExpense(expense, canEdit(group, member, expense, leftIds));
+}
 
 // Some errors also bring the saved bill, so the page can show it. Other errors go on.
-function sendBillError(req, res, error) {
+async function sendBillError(req, res, error) {
   if (!error.expense) throw error;
   const { status, code, message, expense } = error;
-  res.status(status).json({ error: { code, message }, expense: forMe(req, expense) });
+  res.status(status).json({ error: { code, message }, expense: await forMe(req, expense) });
 }
 
 // Everything the page of one bill needs. Also for a deleted bill and in a closed group.
 async function getExpense(req, res) {
   const { group, member } = req;
   const expense = await findBill(group, req.params.expenseId);
-  const [members, history] = await Promise.all([getMembers(group._id), getHistory(expense)]);
+  const [people, history] = await Promise.all([getPeople(group._id, member), getHistory(expense)]);
+  const leftIds = getLeftIds(people.all);
   res.json({
     group: toPublicGroup(group),
     myMemberId: member.id,
-    members: members.map(toPublicMember),
+    members: people.members.map(toPublicMember),
+    formerMembers: people.formerMembers.map(toPublicMember),
     expense: {
-      ...forMe(req, expense),
+      ...toPublicExpense(expense, canEdit(group, member, expense, leftIds)),
       splitSeed: expense.splitSeed, // the edit page needs it to show the same shares
       deletedAt: expense.deletedAt,
-      canRestore: canRestore(group, member, expense),
+      canRestore: canRestore(group, member, expense, leftIds),
     },
     history: history.map(toPublicHistory),
   });
@@ -110,9 +115,9 @@ async function postExpense(req, res) {
 
   try {
     const { expense, isNew } = await addExpense(req.group, req.member, input.data);
-    res.status(isNew ? 201 : 200).json({ expense: forMe(req, expense) });
+    res.status(isNew ? 201 : 200).json({ expense: await forMe(req, expense) });
   } catch (error) {
-    sendBillError(req, res, error); // ALREADY_SAVED
+    await sendBillError(req, res, error); // ALREADY_SAVED
   }
 }
 
@@ -123,20 +128,20 @@ async function patchExpense(req, res) {
   try {
     const { expenseId } = req.params;
     const expense = await editExpense(req.group, req.member, expenseId, input.data);
-    res.json({ expense: forMe(req, expense) });
+    res.json({ expense: await forMe(req, expense) });
   } catch (error) {
-    sendBillError(req, res, error); // EDIT_CONFLICT
+    await sendBillError(req, res, error); // EDIT_CONFLICT
   }
 }
 
 async function removeExpense(req, res) {
   const expense = await deleteExpense(req.group, req.member, req.params.expenseId);
-  res.json({ expense: forMe(req, expense) });
+  res.json({ expense: await forMe(req, expense) });
 }
 
 async function postRestore(req, res) {
   const expense = await restoreExpense(req.group, req.member, req.params.expenseId);
-  res.json({ expense: forMe(req, expense) });
+  res.json({ expense: await forMe(req, expense) });
 }
 
 module.exports = { getExpense, postExpense, patchExpense, removeExpense, postRestore };

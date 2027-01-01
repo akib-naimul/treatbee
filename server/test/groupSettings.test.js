@@ -107,7 +107,7 @@ const NOTHING = "[[],[],[],[],[]]";
 const historyOf = async (group) =>
   (await Activity.find({ groupId: group.id }).sort({ _id: 1 })).map((line) => line.type);
 
-const OWNER_MESSAGE = "Only the person who started the group can do this.";
+const OWNER_MESSAGE = "Only the person who takes care of the group can do this.";
 
 // ---------- Rename ----------
 

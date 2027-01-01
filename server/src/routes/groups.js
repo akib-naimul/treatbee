@@ -9,6 +9,9 @@ const {
   patchGroup,
   removeGroup,
   postMember,
+  patchMember,
+  deleteMember,
+  postBringBack,
   getLink,
   postLinkReset,
   postDisconnect,
@@ -34,6 +37,9 @@ router.get("/:groupId", requireMember, getGroup);
 router.patch("/:groupId", requireMember, patchGroup);
 router.delete("/:groupId", requireMember, removeGroup);
 router.post("/:groupId/members", requireMember, postMember);
+router.patch("/:groupId/members/:memberId", requireMember, patchMember);
+router.delete("/:groupId/members/:memberId", requireMember, deleteMember);
+router.post("/:groupId/members/:memberId/bring-back", requireMember, postBringBack);
 router.post("/:groupId/members/:memberId/disconnect", requireMember, postDisconnect);
 router.get("/:groupId/link", requireMember, getLink);
 router.post("/:groupId/link/reset", requireMember, postLinkReset);

@@ -5,12 +5,13 @@ const {
   addMember,
   changeGroup,
   deleteGroup,
-  getAllMembers,
+  getPeople,
   findMyMembers,
   getMyGroups,
 } = require("../services/groups");
 const { getBalances, getIsAllSquare } = require("../services/balances");
 const { resetLink, disconnectMember } = require("../services/join");
+const { renameMember, removeMember, bringBackMember } = require("../services/people");
 const {
   canEdit,
   getExpenses,
@@ -20,6 +21,7 @@ const {
 const { getPayments } = require("../services/payments");
 const { getLastNewsAt } = require("../services/activity");
 const { text, myName, requestId, sendInputError } = require("../lib/input");
+const { getLeftIds } = require("../lib/leftPeople");
 const { suggestPayments } = require("../lib/money");
 const { canConfirm, canCancel } = require("../lib/paymentRules");
 const { toPublicExpense } = require("../lib/publicExpense");
@@ -64,6 +66,11 @@ const changeGroupInput = z
 
 const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
+// Only the owner who leaves sends this. All other requests have no body.
+const removeMemberInput = z
+  .object({ newOwnerId: z.string("Please send a valid person.").optional() })
+  .optional();
+
 // ---------- What we show to the browser ----------
 
 // Everything the group page needs. We pick the fields one by one, so inviteToken is never sent.
@@ -75,20 +82,22 @@ async function readGroup(group, me) {
     getPayments(group._id),
   ]);
   // After the bills and payments: then everybody who is in one of them is also in this list.
-  const allMembers = await getAllMembers(group._id);
+  const { all: allMembers, members, formerMembers } = await getPeople(group._id, me);
+  const leftIds = getLeftIds(allMembers);
   const balances = getBalances(allMembers, expenses, payments);
 
   return {
     group: toPublicGroup(group),
     myMemberId: me.id,
-    members: allMembers.filter((member) => member.status === "active").map(toPublicMember),
-    // Also people who left, because their balance can still be open.
+    members: members.map(toPublicMember),
+    formerMembers: formerMembers.map(toPublicMember), // who left: their names are still in old bills
+    // Everybody, also people who left. Those are always at 0.
     balances: allMembers.map(({ id }) => ({ memberId: id, amount: balances[id] })),
     // Who should pay whom now. Never saved, because every bill and payment can change it.
     suggestedPayments: suggestPayments(balances),
     isAllSquare: getIsAllSquare(allMembers, expenses, payments, balances),
     totalSpent: expenses.reduce((sum, expense) => sum + expense.amount, 0),
-    expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense))),
+    expenses: expenses.map((expense) => toPublicExpense(expense, canEdit(group, me, expense, leftIds))),
     deletedExpenses: deletedExpenses.map(({ id, title, amount, deletedAt }) => ({
       id,
       title,
@@ -97,8 +106,8 @@ async function readGroup(group, me) {
     })),
     payments: payments.map((payment) =>
       toPublicPayment(payment, {
-        canConfirm: canConfirm(group, me, payment),
-        canCancel: canCancel(group, me, payment),
+        canConfirm: canConfirm(group, me, payment, leftIds),
+        canCancel: canCancel(group, me, payment, leftIds),
       }),
     ),
     nextSplitSeed, // the page needs it to show the same shares as the server
@@ -162,6 +171,30 @@ async function postMember(req, res) {
   res.status(201).json({ member: toPublicMember(member) });
 }
 
+async function patchMember(req, res) {
+  const input = addMemberInput.safeParse(req.body); // the same rules as for a new person
+  if (!input.success) return sendInputError(res, input);
+
+  const { memberId } = req.params;
+  const member = await renameMember(req.group._id, req.member, memberId, input.data.name);
+  res.json({ member: toPublicMember(member) });
+}
+
+// I leave the group, or the owner removes somebody.
+async function deleteMember(req, res) {
+  const input = removeMemberInput.safeParse(req.body);
+  if (!input.success) return sendInputError(res, input);
+
+  const { memberId } = req.params;
+  const member = await removeMember(req.group._id, req.member, memberId, input.data?.newOwnerId);
+  res.json({ member: toPublicMember(member) });
+}
+
+async function postBringBack(req, res) {
+  const member = await bringBackMember(req.group._id, req.member, req.params.memberId);
+  res.json({ member: toPublicMember(member) });
+}
+
 // The secret part of the invite link. Every member can share it.
 function getLink(req, res) {
   res.json({ token: req.group.inviteToken });
@@ -183,6 +216,9 @@ module.exports = {
   patchGroup,
   removeGroup,
   postMember,
+  patchMember,
+  deleteMember,
+  postBringBack,
   getLink,
   postLinkReset,
   postDisconnect,

@@ -1,5 +1,5 @@
 // What is not finished in a group, for the question before the owner closes it.
-import { nameOf } from "@/lib/expenses";
+import { findLeft, nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 
 // "Rafi still owes ৳470. 2 payments wait for an answer." or "" if everything is done.
@@ -15,7 +15,10 @@ export function openMoneyText(data) {
   }
   if (owing.length > 1) texts.push(`${owing.length} people still owe money.`);
 
-  const waiting = data.payments.filter((payment) => payment.status === "pending").length;
+  // If one of the two left, nobody can answer any more.
+  const waiting = data.payments.filter(
+    ({ status, from, to }) => status === "pending" && !findLeft([from, to], data),
+  ).length;
   if (waiting === 1) texts.push("1 payment waits for an answer.");
   if (waiting > 1) texts.push(`${waiting} payments wait for an answer.`);
 

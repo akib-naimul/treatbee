@@ -13,7 +13,7 @@ import Message from "@/components/Message";
 import PayCircles from "@/components/PayCircles";
 import PaymentList, { PaymentRow } from "@/components/PaymentList";
 import { api } from "@/lib/api";
-import { nameOf } from "@/lib/expenses";
+import { findLeft, nameOf } from "@/lib/expenses";
 import { formatTaka } from "@/lib/money";
 import { mayRecord } from "@/lib/paymentForm";
 import {
@@ -56,9 +56,11 @@ export default function SettleUp({ groupId }) {
   const paymentPage = (payment) => `${path}/payments/${payment.id}`;
 
   // Every payment is in one of these three: I must answer, somebody else must answer, or it is done.
+  // If one of the two people left, no answer can come any more, so it is done too.
+  const isOpen = ({ status, from, to }) => status === "pending" && !findLeft([from, to], data);
   const toAnswer = data.payments.filter((payment) => payment.canConfirm);
-  const waiting = data.payments.filter(({ status, canConfirm }) => status === "pending" && !canConfirm);
-  const past = data.payments.filter((payment) => payment.status !== "pending");
+  const waiting = data.payments.filter((payment) => isOpen(payment) && !payment.canConfirm);
+  const past = data.payments.filter((payment) => !isOpen(payment));
   const notArrived = isClosed ? [] : findNotArrived(data);
 
   // My own payments come first.

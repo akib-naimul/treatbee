@@ -1,13 +1,17 @@
 import PersonCircle from "@/components/PersonCircle";
-import { nameOf } from "@/lib/expenses";
+import { findPerson, nameOf } from "@/lib/expenses";
 
 // Two circles with an arrow: who pays whom. A text next to it must say the same in words.
 export default function PayCircles({ from, to, data }) {
   function circle(memberId) {
-    const member = data.members.find(({ id }) => id === memberId); // not there if the person left
+    const person = findPerson(memberId, data);
     const isMe = memberId === data.myMemberId;
     return (
-      <PersonCircle name={member?.name || nameOf(memberId, data)} isMe={isMe} joined={member?.joined} />
+      <PersonCircle
+        name={person?.name || nameOf(memberId, data)}
+        isMe={isMe}
+        joined={person?.joined}
+      />
     );
   }
 
