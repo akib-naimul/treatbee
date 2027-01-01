@@ -25,7 +25,7 @@ async function start() {
   await mongoose.connect(MONGODB_URI);
   console.log("MongoDB connected");
 
-    // Express gives the error here, for example when another program already uses this port.
+  // Express gives the error here, for example when another program already uses this port.
   app.listen(PORT, (error) => {
     if (error) {
       console.error("Server did not start:", error.message);

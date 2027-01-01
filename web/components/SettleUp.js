@@ -94,7 +94,7 @@ export default function SettleUp({ groupId }) {
           </div>
           {message.text && <Message message={message} />}
           {data.isAllSquare ? (
-            <AllSquare data={data} />
+            <AllSquare data={data} path={path} />
           ) : (
             <Title data={data} isWaiting={toAnswer.length + waiting.length > 0} />
           )}

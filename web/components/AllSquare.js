@@ -1,3 +1,4 @@
+import Link from "next/link";
 import PersonCircle from "@/components/PersonCircle";
 import { Bee } from "@/components/Logo";
 import { formatTaka } from "@/lib/money";
@@ -6,9 +7,10 @@ import { summaryText } from "@/lib/payments";
 const MAX_CIRCLES = 6; // with more people: the first 5 and "+7"
 
 // The happy end of a group: nobody owes anything. It stands on yellow.
-// `data` is the answer of GET /groups/:id.
-export default function AllSquare({ data }) {
-  const { group, expenses, totalSpent } = data;
+// `data` is the answer of GET /groups/:id, and `path` is the page of the group.
+export default function AllSquare({ data, path }) {
+  const { group, expenses, totalSpent, myMemberId } = data;
+  const canClose = myMemberId === group.ownerMemberId && group.status !== "closed";
   // Rejected payments do not count. Without payments there were only treats, or bills for one person.
   const payments = data.payments.filter((payment) => payment.status !== "rejected").length;
   const summary = { name: group.name, spent: totalSpent, bills: expenses.length, payments };
@@ -40,6 +42,12 @@ export default function AllSquare({ data }) {
       >
         Share the summary
       </a>
+      {canClose && (
+        // The settings page asks first, so nobody closes the group by mistake.
+        <Link href={`${path}/settings`} className="button button-second mt-3">
+          Close this group
+        </Link>
+      )}
     </div>
   );
 }

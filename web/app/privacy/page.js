@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <main className="page">
       <h1 className="page-title">Privacy</h1>
-      <p className="mt-2">Last updated: 30 December 2026</p>
+      <p className="mt-2">Last updated: 1 January 2027</p>
 
       <Section title="What we keep">
         <p>Your name and your email.</p>
@@ -34,12 +34,17 @@ export default function PrivacyPage() {
         <p>
           When someone changes a bill, we keep the old and the new values, who changed it and when.
           A deleted bill is hidden, not erased. It can be restored for 30 days, and we keep it after
-          that too.
+          that too, as long as the group is there.
         </p>
         <p>
-          The history also says who made the group, who added, joined or disconnected a person, who
-          made a new invite link, and when. Everybody in the group can read it on the page
+          The history also says who made, renamed, closed or opened the group, who added, joined or
+          disconnected a person, who made a new invite link, and when. Everybody in the group can read it on the page
           &quot;Activity&quot;.
+        </p>
+        <p>
+          A closed group stays here, and the people in it can still read it. The person who started a
+          group can also delete it, if nobody else has joined. Then we erase the group with the names
+          in it, its bills, its payments and its history.
         </p>
         <p>
           Anyone with a group&apos;s invite link can see the name of the group, the names in it, who
@@ -91,8 +96,8 @@ export default function PrivacyPage() {
       <Section title="Unsaved bills">
         <p>
           A bill that you have not saved yet stays on this phone for up to 7 days, so a weak
-          connection does not lose it. We remove it when you save the bill or sign out. If it is
-          older than 7 days, we remove it the next time you open your groups.
+          connection does not lose it. We remove it when you save the bill, delete the group or sign
+          out. If it is older than 7 days, we remove it the next time you open your groups.
         </p>
       </Section>
 

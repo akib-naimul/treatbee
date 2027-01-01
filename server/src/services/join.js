@@ -2,7 +2,14 @@ const mongoose = require("mongoose");
 const Group = require("../models/Group");
 const Member = require("../models/Member");
 const RuleError = require("../lib/RuleError");
-const { DUPLICATE, lockActiveGroup, saveNewMember, saveActivity } = require("./groups");
+const {
+  DUPLICATE,
+  checkOwner,
+  lockGroup,
+  lockActiveGroup,
+  saveNewMember,
+  saveActivity,
+} = require("./groups");
 const { replaceEmailName } = require("./users");
 
 const nameJustTaken = () =>
@@ -83,17 +90,12 @@ async function joinGroup(user, token, { memberId, name }) {
 
 // Make a new link. The old one stops working at once. Only for the owner.
 async function resetLink(group, actor) {
-  if (!group.ownerMemberId.equals(actor._id)) {
-    throw new RuleError(403, "OWNER_ONLY", "Only the person who started the group can do this.");
-  }
+  checkOwner(group, actor);
 
   const inviteToken = Group.newInviteToken();
   await mongoose.connection.transaction(async (session) => {
-    await Group.updateOne(
-      { _id: group._id },
-      { $set: { inviteToken }, $inc: { version: 1 } },
-      { session },
-    );
+    await lockGroup(group._id, session); // stops here if the group was deleted a moment ago
+    await Group.updateOne({ _id: group._id }, { $set: { inviteToken } }, { session });
     // Never save the token here: everybody in the group can read the history.
     await saveActivity(
       { groupId: group._id, actorMemberId: actor._id, type: "link_reset", targetId: group._id },

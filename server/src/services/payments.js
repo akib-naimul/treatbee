@@ -4,7 +4,7 @@ const RuleError = require("../lib/RuleError");
 const { NEW_STATUS, mayDo, couldDo } = require("../lib/paymentRules");
 const { getMembers, lockActiveGroup, saveActivity } = require("./groups");
 
-const CLOSED_MESSAGE = "This group is closed. Open it again to change payments.";
+const CLOSED_MESSAGE = "This group is closed, so nobody can add or change payments now.";
 
 // ---------- Small helpers ----------
 

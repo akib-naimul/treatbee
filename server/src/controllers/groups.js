@@ -3,6 +3,8 @@ const {
   MAX_PEOPLE,
   createGroup,
   addMember,
+  changeGroup,
+  deleteGroup,
   getAllMembers,
   findMyMembers,
   getMyGroups,
@@ -33,10 +35,16 @@ const personName = text(
   "A person's name can have at most 40 characters.",
 );
 
+const groupName = text(
+  60,
+  "Please enter a group name.",
+  "The group name can have at most 60 characters.",
+);
+
 const createGroupInput = z.object(
   {
     requestId: requestId.optional(),
-    name: text(60, "Please enter a group name.", "The group name can have at most 60 characters."),
+    name: groupName,
     myName,
     people: z
       .array(personName, "Please send the people as a list of names.")
@@ -44,6 +52,15 @@ const createGroupInput = z.object(
   },
   "Please enter a group name, your name and the people.",
 );
+
+// { name } or { status }, one of them at a time.
+const ONE_CHANGE = "Please send a new name, or the status active or closed.";
+const changeGroupInput = z
+  .object(
+    { name: groupName.optional(), status: z.enum(["active", "closed"], ONE_CHANGE).optional() },
+    ONE_CHANGE,
+  )
+  .refine(({ name, status }) => (name === undefined) !== (status === undefined), ONE_CHANGE);
 
 const addMemberInput = z.object({ name: personName }, "Please enter a name.");
 
@@ -124,6 +141,19 @@ async function getGroup(req, res) {
   res.json(await readGroup(req.group, req.member));
 }
 
+async function patchGroup(req, res) {
+  const input = changeGroupInput.safeParse(req.body);
+  if (!input.success) return sendInputError(res, input);
+
+  const group = await changeGroup(req.group, req.member, input.data);
+  res.json({ group: toPublicGroup(group) });
+}
+
+async function removeGroup(req, res) {
+  await deleteGroup(req.group, req.member);
+  res.status(204).end(); // done, and there is nothing to send
+}
+
 async function postMember(req, res) {
   const input = addMemberInput.safeParse(req.body);
   if (!input.success) return sendInputError(res, input);
@@ -150,6 +180,8 @@ module.exports = {
   postGroup,
   listGroups,
   getGroup,
+  patchGroup,
+  removeGroup,
   postMember,
   getLink,
   postLinkReset,
