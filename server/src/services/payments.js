@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const Member = require("../models/Member");
 const Settlement = require("../models/Settlement");
 const RuleError = require("../lib/RuleError");
 const { peopleOfPayment } = require("../lib/leftPeople");
@@ -53,6 +54,13 @@ async function checkPeople(groupId, { from, to }, session) {
   }
 }
 
+// A payment between two merged people keeps its old ids, so my new id is not always in it.
+// Was one of these two people me, before the merge?
+async function wasMyPayment(actor, payment, session) {
+  const oldMe = { _id: { $in: peopleOfPayment(payment) }, mergedInto: actor._id };
+  return Boolean(await Member.exists(oldMe).session(session));
+}
+
 // ---------- Reading and changing payments ----------
 
 // The payments for the group page: newest day first, then newest added first.
@@ -72,11 +80,8 @@ function getPayments(groupId) {
 // `isNew` is false if we saved this payment before, for example after a double tap.
 async function addPayment(group, actor, { requestId, ...input }) {
   const isReceiver = actor.id === input.to;
-  if (!isReceiver && actor.id !== input.from && !group.ownerMemberId.equals(actor._id)) {
-    throw notAllowed(
-      "Only the person who paid, who got the money, or who takes care of the group can record a payment.",
-    );
-  }
+  const isOwner = group.ownerMemberId.equals(actor._id);
+  const mayRecord = isReceiver || isOwner || actor.id === input.from;
 
   return mongoose.connection.transaction(async (session) => {
     const saved = await Settlement.findOne({ groupId: group._id, requestId }).session(session);
@@ -86,6 +91,14 @@ async function addPayment(group, actor, { requestId, ...input }) {
       throw paymentError("ALREADY_SAVED", message, saved);
     }
 
+    if (!mayRecord) {
+      // Maybe I am in this payment, but with an old id after a merge. These two checks say so.
+      await checkIsHere(actor, session);
+      await checkPeople(group._id, input, session);
+      throw notAllowed(
+        "Only the person who paid, who got the money, or who takes care of the group can record a payment.",
+      );
+    }
     await lockActiveGroup(group._id, actor, CLOSED_MESSAGE, session);
     await checkPeople(group._id, input, session);
     const payment = new Settlement({
@@ -111,7 +124,9 @@ function changePayment(group, actor, paymentId, action) {
 
     if (!couldDo(action, actor, payment)) {
       await checkIsHere(actor, session); // maybe it is my payment, but my id is old after a merge
-      throw notAllowed(notAllowedMessage(action, payment));
+      if (!(await wasMyPayment(actor, payment, session))) {
+        throw notAllowed(notAllowedMessage(action, payment));
+      }
     }
     // Already done, for example after a double tap. The history does not get a second line.
     if (payment.status === newStatus) return payment;
