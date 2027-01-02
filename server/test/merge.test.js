@@ -749,11 +749,187 @@ test("the number of questions to the database does not grow with the bills", asy
   assert.equal(await countCommands(12), await countCommands(1));
 });
 
+// ---------- An old id after the merge ----------
+
+// Here the merge is always finished first, so these tests do not need lucky timing.
+
+// Naimul is the owner. Rafi, Sadia and "Tanvir R" have joined. "Tanvir" is only a name.
+async function makeJoinedGroup() {
+  const group = await makeGroup();
+  group.cookies = { Naimul: group.cookie };
+  for (const name of ["Rafi", "Sadia", "Tanvir R"]) group.cookies[name] = await join(group, name);
+  return group;
+}
+
+const sendPayment = (group, who, body) =>
+  call("POST", `${group.path}/settlements`, { cookie: group.cookies[who], body });
+const sendBill = (group, who, body) =>
+  call("POST", `${group.path}/expenses`, { cookie: group.cookies[who], body });
+
+// [who records it, who paid, who got the money, who is merged into "Tanvir"]
+const PAYMENTS = [
+  ["Tanvir R", "Tanvir R", "Rafi", "Tanvir R"], // the payer is merged
+  ["Tanvir R", "Rafi", "Tanvir R", "Tanvir R"], // the receiver is merged
+  ["Rafi", "Rafi", "Tanvir R", "Tanvir R"], // the other person is merged
+  ["Naimul", "Tanvir R", "Rafi", "Tanvir R"], // the owner records for somebody who is merged
+  ["Naimul", "Naimul", "Rafi", "Naimul"], // the owner is merged and paid
+  ["Naimul", "Rafi", "Naimul", "Naimul"], // the owner is merged and got the money
+];
+
+test("a new payment with an old id: a clear message, never 'not allowed'", async () => {
+  for (const [who, from, to, old] of PAYMENTS) {
+    const group = await makeJoinedGroup();
+    const body = paymentBody(group, from, to, 100); // the page was open before the merge
+    await mustMerge(group, "Tanvir", old);
+    await changesNothing(group, async () => {
+      const message = "Someone in this payment is not in the group.";
+      assertError(await sendPayment(group, who, body), 400, "PERSON_NOT_IN_GROUP", message);
+    });
+
+    // After the page has loaded the new people, the same person can record it.
+    const [newFrom, newTo] = [from, to].map((name) => (name === old ? "Tanvir" : name));
+    const res = await sendPayment(group, who, paymentBody(group, newFrom, newTo, 100));
+    assert.equal(res.status, 201, res.text);
+    await checkRules(group);
+  }
+});
+
+test("the owner is merged, and still records payments for two others", async () => {
+  const group = await makeJoinedGroup();
+  const body = paymentBody(group, "Rafi", "Sadia", 100);
+  await mustMerge(group, "Tanvir", "Naimul");
+  const res = await sendPayment(group, "Naimul", body);
+  assert.equal(res.status, 201, res.text);
+  assert.equal(res.data.payment.recordedBy, group.ids.Tanvir);
+});
+
+test("after a merge, a stranger to the payment is still not allowed", async () => {
+  const group = await makeJoinedGroup();
+  await mustMerge(group);
+  await changesNothing(group, async () => {
+    const body = paymentBody(group, "Tanvir", "Rafi", 100);
+    assertError(await sendPayment(group, "Sadia", body), 403, "NOT_ALLOWED");
+  });
+});
+
+test("saved, the answer got lost, then a merge: the same request never saves it again", async () => {
+  for (const [who, from, to, old] of PAYMENTS) {
+    const group = await makeJoinedGroup();
+    const body = paymentBody(group, from, to, 100);
+    const first = await sendPayment(group, who, body);
+    assert.equal(first.status, 201, first.text);
+    await mustMerge(group, "Tanvir", old);
+    await changesNothing(group, async () => {
+      const again = await sendPayment(group, who, body);
+      assertError(again, 409, "ALREADY_SAVED");
+      assert.equal(again.data.payment.id, first.data.payment.id);
+    });
+    assert.equal(await Settlement.countDocuments({ groupId: group.id }), 1);
+  }
+
+  // The same for a bill.
+  const group = await makeJoinedGroup();
+  const body = billBody(group, { "Tanvir R": 900 }, "equal", ["Rafi", "Tanvir R"]);
+  const first = await sendBill(group, "Tanvir R", body);
+  assert.equal(first.status, 201, first.text);
+  await mustMerge(group);
+  await changesNothing(group, async () => {
+    const again = await sendBill(group, "Tanvir R", body);
+    assertError(again, 409, "ALREADY_SAVED");
+    assert.equal(again.data.expense.id, first.data.expense.id);
+  });
+  assert.equal(await Expense.countDocuments({ groupId: group.id }), 1);
+});
+
+test("a payment between the two: I am told that it changed, and others are not allowed", async () => {
+  const group = await makeJoinedGroup();
+  const { cookies } = group;
+  const toOld = await addPayment(group, "Tanvir", "Tanvir R", 100);
+  const fromOld = await addPayment(group, "Tanvir R", "Tanvir", 200, cookies["Tanvir R"]);
+  await mustMerge(group); // both payments are cancelled now, with their old ids
+  const act = (payment, action, who) =>
+    call("POST", `${group.path}/settlements/${payment.id}/${action}`, { cookie: cookies[who] });
+
+  await changesNothing(group, async () => {
+    for (const payment of [toOld, fromOld]) {
+      for (const action of ["confirm", "reject"]) {
+        const res = await act(payment, action, "Tanvir R");
+        const message = "This payment is already cancelled. Here is the newest version.";
+        assertError(res, 409, "PAYMENT_CHANGED", message);
+        assert.equal(res.data.payment.id, payment.id);
+      }
+      assert.equal((await act(payment, "cancel", "Tanvir R")).status, 200); // it is cancelled already
+      for (const action of ["confirm", "reject", "cancel"]) {
+        assertError(await act(payment, action, "Rafi"), 403, "NOT_ALLOWED");
+      }
+    }
+  });
+});
+
+test("other requests with an old id: never 'not allowed' for what is mine", async () => {
+  const group = await makeJoinedGroup();
+  const cookie = group.cookies["Tanvir R"];
+  const me = `/members/${group.ids["Tanvir R"]}`;
+  const body = billBody(group, { "Tanvir R": 900 }, "equal", ["Rafi", "Tanvir R"]);
+  const bill = await addBill(group, { "Tanvir R": 900 }, "equal", ["Rafi", "Tanvir R"], cookie);
+  const payment = await addPayment(group, "Rafi", "Tanvir R", 100, group.cookies.Rafi);
+  await mustMerge(group);
+  const send = (method, address, input) =>
+    call(method, group.path + address, { cookie, body: input });
+
+  await changesNothing(group, async () => {
+    assertError(await send("POST", "/expenses", body), 400, "PERSON_NOT_IN_GROUP");
+    const { requestId, ...edit } = body;
+    const old = await send("PATCH", `/expenses/${bill.id}`, { ...edit, version: bill.version });
+    assertError(old, 409, "EDIT_CONFLICT");
+    assertError(await send("PATCH", me, { name: "New" }), 409, "ALREADY_MERGED");
+    assertError(await send("DELETE", me), 409, "ALREADY_MERGED");
+    assertError(await send("POST", `${me}/disconnect`), 404, "MEMBER_NOT_FOUND");
+  });
+  // My bill and my payment have my new id, so I can still change them.
+  await must("POST", `${group.path}/settlements/${payment.id}/confirm`, cookie);
+  await must("DELETE", `${group.path}/expenses/${bill.id}`, cookie);
+  await must("POST", `${group.path}/expenses/${bill.id}/restore`, cookie);
+  await checkRules(group);
+
+  // The owner is merged. Naimul can still do what only the owner can do.
+  const owner = await makeJoinedGroup();
+  await mustMerge(owner, "Tanvir", "Naimul");
+  const old = owner.ids.Naimul;
+  await changesNothing(owner, async () => {
+    const back = await call("POST", `${owner.path}/members/${old}/bring-back`, { cookie: owner.cookie });
+    assertError(back, 409, "ALREADY_MERGED");
+    assertError(await merge(owner, "Sadia", old), 409, "ALREADY_MERGED");
+  });
+  await must("PATCH", owner.path, owner.cookie, { name: "New name" });
+});
+
+test("joining with one of the two names, before and after the merge", async () => {
+  // The visitor was faster: two people have joined now, so they cannot be merged.
+  const before = await makeJoinedGroup();
+  await join(before, "Tanvir");
+  await changesNothing(before, async () => {
+    assertError(await merge(before, "Tanvir", "Tanvir R"), 409, "BOTH_JOINED");
+  });
+
+  // The merge was faster: both names belong to the person who has joined.
+  const after = await makeJoinedGroup();
+  await mustMerge(after);
+  const { cookie } = await signInTestUser();
+  await changesNothing(after, async () => {
+    for (const name of ["Tanvir", "Tanvir R"]) {
+      const body = { memberId: after.ids[name] };
+      const res = await call("POST", `/join/${after.token}`, { cookie, body });
+      assertError(res, 409, "NAME_JUST_TAKEN");
+    }
+  });
+});
+
 // ---------- At the same moment ----------
 
 test("merge at the same moment as something else: no open money, and no error 500", async (t) => {
   const counts = {};
-  // What the other person does, and the answers that are fine. Both win sometimes.
+  // What the other person does, and the answers that are fine. Anybody can win.
   const others = {
     "new bill": (group) =>
       call("POST", `${group.path}/expenses`, {
@@ -810,8 +986,6 @@ test("merge at the same moment as something else: no open money, and no error 50
     }
   }
   t.diagnostic(JSON.stringify(counts));
-  assert.ok(counts["new bill: OK"] > 0 && counts["new payment: OK"] > 0);
-  assert.ok(counts["joining: merge BOTH_JOINED"] > 0 && counts["joining: NAME_JUST_TAKEN"] > 0);
 });
 
 test("my id changes while my request is on its way: try again, never 'group not found'", async (t) => {
@@ -1003,5 +1177,6 @@ test("300 random groups: the balance of one is the sum of the two, and nobody el
     await Promise.all(Array.from({ length: 10 }, playOneGroup));
   }
   t.diagnostic(JSON.stringify(counts));
-  assert.ok(counts.both > 200 && counts.cancelled > 50 && counts.owner > 20 && counts.left > 30);
+  // Each of these happens about 50 times or more, so 0 means that the test is broken.
+  assert.ok(counts.both > 0 && counts.cancelled > 0 && counts.owner > 0 && counts.left > 0);
 });

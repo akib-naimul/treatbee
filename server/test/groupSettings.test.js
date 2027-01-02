@@ -372,7 +372,7 @@ test("delete and join at the same moment, 20 times: only one of the two wins", a
     const body = i % 2 ? { memberId: group.ids.Rafi } : { name: "Tanvir" };
 
     // Joining needs more steps before it locks the group. So the delete starts a bit later each
-    // time, and both of them win sometimes.
+    // time, so each of them can win.
     const [joined, removed] = await Promise.all([
       call("POST", `/join/${group.token}`, { cookie, body }),
       sleep(i).then(() => remove(group)),
